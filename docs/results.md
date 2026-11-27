@@ -53,3 +53,20 @@ Per document type (all fields, all forgeries): alb_id 0.867, aze_passport 0.855,
 - On the forgery type the supervised model never saw, the one-class model is significantly better; the lower bound of the interval is close to zero (30 forged test documents), so the result is borderline.
 - Without seeing any forgery, the one-class model matches the supervised model trained with Crop & Replace (no significant difference).
 - On forgery types seen during training the supervised model is clearly better, which motivates a hybrid model.
+
+### Group bootstrap (supersedes the image-level intervals above)
+
+Several forgeries come from the same source document, so images are not independent. Resampling source-document groups (183 groups in the test split) instead of images (`src/evaluation/bootstrap.py --unit group`, 2,000 replicates):
+
+| Supervised model | Test forgeries | AUROC difference | 95% CI (group) | Share of replicates with difference ≤ 0 |
+| --- | --- | --- | --- | --- |
+| E2 (inpainting only) | Inpainting (seen) | -0.113 | [-0.145, -0.081] | 1.000 |
+| E2 (inpainting only) | Crop & Replace (unseen) | +0.130 | [-0.011, +0.258] | 0.037 |
+| E1 (all forgeries) | Inpainting (seen) | -0.125 | [-0.158, -0.093] | 1.000 |
+| E1 (all forgeries) | Crop & Replace (seen) | +0.046 | [-0.119, +0.188] | 0.290 |
+
+Per-model intervals (group): field-aware PatchCore 0.853 [0.819, 0.886] on inpainting, 0.743 [0.657, 0.820] on Crop & Replace; E2 0.613 [0.479, 0.752] on Crop & Replace.
+
+- With the correct resampling unit the 95% interval for the main comparison includes zero. The result is a trend in favour of the one-class model on the unseen forgery type, not a significant difference. It must be tested on more data (smartphone captures, FantasyID).
+- The image-level run reproduces the earlier numbers exactly, which checks the new code.
+- Caveat: the field-aware design and the all-fields choice were made after looking at SIDTD test results (see `docs/decisions.md`, 2026-11-27), so these SIDTD numbers are not a fully held-out evaluation.
