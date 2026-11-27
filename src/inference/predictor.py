@@ -1,0 +1,118 @@
+"""Field-aware PatchCore inference on single document images."""
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import numpy as np
+import torch
+from PIL import Image, ImageDraw
+
+from src.data.datasets import DEFAULT_SIZE, default_transform
+from src.models.field_patchcore import field_scores, nn_maps
+from src.models.patchcore import PatchFeatures
+
+ROOT = Path(__file__).resolve().parents[2]
+ARTIFACT_DIR = ROOT / "results" / "artifacts" / "field_patchcore"
+
+
+def jpeg_q75(image: Image.Image) -> Image.Image:
+    """Re-encode like the training data (JPEG quality 75, 4:2:0) so every input shares its compression."""
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, "JPEG", quality=75, subsampling=2)
+    buffer.seek(0)
+    return Image.open(buffer).convert("RGB")
+
+
+class FieldPatchCorePredictor:
+    """Loads one artifact per document type on first use and scores single images."""
+
+    def __init__(self, artifact_dir: Path = ARTIFACT_DIR, device: str | None = None):
+        self.device = torch.device(device or ("mps" if torch.backends.mps.is_available() else "cpu"))
+        self.model = PatchFeatures().to(self.device).eval()
+        self.transform = default_transform()
+        self.artifact_dir = Path(artifact_dir)
+        self._artifacts: dict[str, dict] = {}
+
+    def doc_types(self) -> list[str]:
+        return sorted(p.stem for p in self.artifact_dir.glob("*.pt"))
+
+    def _artifact(self, doc_type: str) -> dict:
+        if doc_type not in self._artifacts:
+            artifact = torch.load(self.artifact_dir / f"{doc_type}.pt", map_location="cpu")
+            artifact["memory"] = artifact["memory"].float().to(self.device)
+            self._artifacts[doc_type] = artifact
+        return self._artifacts[doc_type]
+
+    @torch.no_grad()
+    def predict(self, image: Image.Image, doc_type: str) -> dict:
+        artifact = self._artifact(doc_type)
+        x = self.transform(jpeg_q75(image)).unsqueeze(0).to(self.device)
+        anomaly_map = nn_maps(self.model(x).cpu(), artifact["memory"])[0]  # (h, w)
+
+        raw = field_scores(anomaly_map.unsqueeze(0), artifact["boxes"])[0]
+        z = (raw - artifact["field_mean"].numpy()) / artifact["field_std"].numpy()
+        fields = list(artifact["boxes"])
+        order = np.argsort(-z)
+        score = float(z[order[0]])
+        return {
+            "doc_type": doc_type,
+            "score": score,
+            "threshold": artifact["threshold"],
+            "suspicious": score >= artifact["threshold"],
+            "top_field": fields[order[0]],
+            "top_box": artifact["boxes"][fields[order[0]]],
+            "boxes": artifact["boxes"],
+            "field_scores": {fields[i]: round(float(z[i]), 3) for i in order},
+            "anomaly_map": anomaly_map.numpy(),
+            "map_size": artifact["map_size"],
+        }
+
+
+def render_overlay(image: Image.Image, result: dict, width: int = 768) -> Image.Image:
+    """The document with each field shaded by its z-score and the suspicious field boxed.
+
+    The shading shows what the decision is based on: how unusual each field is compared with
+    the same field on genuine documents. Raw patch distances are not shown, because fields that
+    vary on every genuine document (face, signature) would dominate them.
+    """
+    height = round(width * DEFAULT_SIZE[0] / DEFAULT_SIZE[1])
+    base = image.convert("RGB").resize((width, height))
+    h, w = result["map_size"]
+    sx, sy = width / w, height / h
+
+    scale = max(2 * result["threshold"], result["score"], 1e-8)
+    alpha = Image.new("L", (width, height), 0)
+    draw_alpha = ImageDraw.Draw(alpha)
+    for field, z in sorted(result["field_scores"].items(), key=lambda item: item[1]):
+        if z <= 0:
+            continue
+        x0, y0, x1, y1 = result["boxes"][field]
+        level = int(170 * min(z / scale, 1.0))
+        draw_alpha.rectangle([x0 * sx, y0 * sy, x1 * sx - 1, y1 * sy - 1], fill=level)
+    red = Image.new("RGB", (width, height), (215, 38, 30))
+    overlay = Image.composite(red, base, alpha)
+
+    if result["suspicious"]:
+        x0, y0, x1, y1 = result["top_box"]
+        ImageDraw.Draw(overlay).rectangle([x0 * sx, y0 * sy, x1 * sx - 1, y1 * sy - 1],
+                                          outline=(20, 20, 20), width=3)
+    return overlay
+
+
+if __name__ == "__main__":
+    import time
+
+    import pandas as pd
+
+    from src.data.datasets import SIDTD_Q75_DIR, sidtd_rows
+
+    predictor = FieldPatchCorePredictor()
+    rows = sidtd_rows("test", doc_types=["esp_id"])
+    sample = pd.concat([rows[rows["label"] == 0].head(3), rows[rows["label"] == 1].head(4)])
+    for _, r in sample.iterrows():
+        start = time.perf_counter()
+        out = predictor.predict(Image.open(SIDTD_Q75_DIR / r["image_path"]), "esp_id")
+        print(f"label {r['label']} | true field {r['field']:<15} | score {out['score']:6.2f} "
+              f"(threshold {out['threshold']:.2f}) | suspicious {str(out['suspicious']):<5} | "
+              f"top field {out['top_field']:<15} | {time.perf_counter() - start:.2f} s")

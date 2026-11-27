@@ -49,3 +49,10 @@
 - All templates, all fields: AUROC 0.853 (inpainting) and 0.743 (Crop & Replace). Excluding face, photo and signature: 0.858 and 0.728. The difference is within noise.
 - All fields are kept: simpler, and excluding fields would miss forgeries of those fields. The per-field z-normalization already compensates for fields that vary between genuine documents.
 - Week 3 gate passed: the one-class model is clearly above chance and, on unseen Crop & Replace forgeries, above the supervised baseline (0.613 when trained on inpainting only). A paired bootstrap tests whether the difference is significant.
+
+## 2026-11-27: Product v0 (web demo)
+- `src/models/export_field_patchcore.py` fits field-aware PatchCore for one document type and saves an artifact (memory bank in float16, field boxes, per-field statistics, threshold). Only `esp_id` for now (best per-type AUROC, 0.924).
+- The product uses a per-type threshold (validation genuine documents, BPCER 5%) instead of the pooled experiment threshold. For esp_id it is 1.908. It rests on 10 validation documents, so it is noisy: on the esp_id test set it rejects 5 of 20 genuine documents (BPCER 25%) and misses 2 of 27 forgeries.
+- `src/inference/predictor.py` re-encodes every input as JPEG quality 75 (4:2:0), like the training data, so that compression differences cannot look like forgeries. Scoring every esp_id test image through the predictor gives the same AUROC as the experiment script (0.924); the predicted field matches the forged field for 67% of forgeries.
+- The heatmap shades each field by its z-score instead of showing raw patch distances: raw distances peak on the face and signature of every document, while the z-scores are what the decision uses.
+- `app/main.py` (FastAPI) serves `/api/doc-types`, `/api/predict` and a plain web page (`app/static/index.html`). v0 expects a flat, cropped image and a user-selected document type; perspective correction and type detection are left to the iOS app.

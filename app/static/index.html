@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID Forgery Check</title>
+<style>
+  :root { --ink: #1f1f1f; --muted: #5c5c5c; --line: #d9d9d5; --bg: #fafaf8; --panel: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 28px; }
+  form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end;
+         padding: 20px; background: var(--panel); border: 1px solid var(--line); }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  select, input[type=file] { width: 100%; font: inherit; }
+  select { padding: 6px; border: 1px solid var(--line); background: #fff; }
+  button { font: inherit; padding: 8px 18px; border: 1px solid var(--ink); background: var(--ink);
+           color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { color: var(--muted); margin: 16px 0 0; min-height: 24px; }
+  #result { display: none; margin-top: 8px; }
+  .verdict { padding: 16px 20px; border: 1px solid var(--line); background: var(--panel);
+             display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .verdict strong { font-size: 22px; }
+  .verdict span { color: var(--muted); }
+  img#overlay { width: 100%; display: block; margin: 16px 0; border: 1px solid var(--line); }
+  .note { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.top td { font-weight: 600; }
+  @media (max-width: 640px) { form { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ID document forgery check</h1>
+  <p class="lead">Field-aware PatchCore, fitted on genuine documents only. Upload a flat, cropped image of the document.</p>
+
+  <form id="form">
+    <div>
+      <label for="doc-type">Document type</label>
+      <select id="doc-type" name="doc_type"></select>
+    </div>
+    <div>
+      <label for="file">Image</label>
+      <input id="file" name="file" type="file" accept="image/*" required>
+    </div>
+    <button id="submit" type="submit">Check</button>
+  </form>
+  <p id="status"></p>
+
+  <section id="result">
+    <div class="verdict">
+      <strong id="verdict"></strong>
+      <span id="scoreline"></span>
+    </div>
+    <img id="overlay" alt="Document with unusual fields shaded red and the suspicious field boxed">
+    <p class="note">Red: fields that look unusual compared with the same field on genuine documents (darker = more unusual). Box: the suspicious field, shown when the score is above the threshold.</p>
+    <table>
+      <thead><tr><th>Field</th><th style="text-align:right">Score (z)</th></tr></thead>
+      <tbody id="fields"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function loadDocTypes() {
+  const res = await fetch("/api/doc-types");
+  const { doc_types } = await res.json();
+  $("doc-type").innerHTML = doc_types.map((d) => `<option value="${d}">${d}</option>`).join("");
+  if (!doc_types.length) $("status").textContent = "No exported model found. Run the export script first.";
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("submit").disabled = true;
+  $("status").textContent = "Checking…";
+  $("result").style.display = "none";
+  try {
+    const res = await fetch("/api/predict", { method: "POST", body: new FormData($("form")) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Request failed");
+    $("verdict").textContent = data.suspicious ? "Suspicious" : "No anomaly found";
+    $("scoreline").textContent =
+      `score ${data.score.toFixed(2)} / threshold ${data.threshold.toFixed(2)} · top field: ${data.top_field}`;
+    $("overlay").src = "data:image/png;base64," + data.overlay_png;
+    $("fields").innerHTML = Object.entries(data.field_scores).map(([field, z], i) =>
+      `<tr class="${i === 0 ? "top" : ""}"><td>${field}</td><td class="num">${z.toFixed(2)}</td></tr>`).join("");
+    $("result").style.display = "block";
+    $("status").textContent = "";
+  } catch (err) {
+    $("status").textContent = "Error: " + err.message;
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+loadDocTypes();
+</script>
+</body>
+</html>
