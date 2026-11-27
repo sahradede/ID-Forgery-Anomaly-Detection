@@ -22,7 +22,7 @@ import pandas as pd
 import torch
 from PIL import Image
 
-from src.data.datasets import SIDTD_DIR, SIDTD_Q75_DIR, sidtd_dataset, sidtd_rows
+from src.data.datasets import SIDTD_DIR, SIDTD_JPEG_DIRS, sidtd_dataset, sidtd_rows
 from src.evaluation.metrics import auroc, pad_metrics, threshold_for_bpcer
 from src.models.patchcore import PatchFeatures, extract
 
@@ -100,6 +100,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--name", default="default", help="results subfolder")
+    parser.add_argument("--jpeg", choices=["equal", "q75", "raw"], default="equal", help="image copy")
     args = parser.parse_args()
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -110,9 +111,9 @@ def main() -> None:
 
     val_parts, test_parts = [], []
     for doc_type in doc_types:
-        train_ds = sidtd_dataset("train", doc_types=[doc_type], genuine_only=True)
-        val_ds = sidtd_dataset("val", doc_types=[doc_type], genuine_only=True)
-        test_ds = sidtd_dataset("test", doc_types=[doc_type])
+        train_ds = sidtd_dataset("train", doc_types=[doc_type], genuine_only=True, jpeg=args.jpeg)
+        val_ds = sidtd_dataset("val", doc_types=[doc_type], genuine_only=True, jpeg=args.jpeg)
+        test_ds = sidtd_dataset("test", doc_types=[doc_type], jpeg=args.jpeg)
 
         train_feat = extract(model, train_ds, device, args.batch_size, args.workers)
         n, c, h, w = train_feat.shape
@@ -122,7 +123,7 @@ def main() -> None:
         layout = field_layout(doc_type, train_ds.rows["source"])
         for field in args.exclude_fields:
             layout.pop(field, None)
-        image_size = Image.open(SIDTD_Q75_DIR / train_ds.rows["image_path"].iloc[0]).size
+        image_size = Image.open(SIDTD_JPEG_DIRS[args.jpeg] / train_ds.rows["image_path"].iloc[0]).size
         boxes = to_map_boxes(layout, image_size, (h, w))
         fields = list(boxes)
 
@@ -149,7 +150,7 @@ def main() -> None:
     test.to_csv(out_dir / "test_scores.csv", index=False)
 
     threshold = threshold_for_bpcer(val["score"], bpcer=0.05)
-    results = {"doc_types": doc_types, "excluded_fields": args.exclude_fields,
+    results = {"doc_types": doc_types, "jpeg": args.jpeg, "excluded_fields": args.exclude_fields,
                "threshold": threshold, "test": {}}
     for forgery_type in TEST_TYPES:
         subset = test[(test["label"] == 0) | (test["forgery_type"] == forgery_type)]

@@ -62,19 +62,18 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--raw-jpeg", action="store_true",
-                        help="use the original files, which contain the JPEG-quality shortcut")
+    parser.add_argument("--jpeg", choices=["equal", "q75", "raw"], default="equal",
+                        help="image copy: equal compression history (default), q75 or raw (shortcuts)")
     parser.add_argument("--resume", action="store_true",
                         help="continue from last.pt in the experiment folder")
     args = parser.parse_args()
-    q75 = not args.raw_jpeg
 
     torch.manual_seed(args.seed)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     forgeries = FORGERY_SETS[args.train_forgeries]
 
-    train_ds = sidtd_dataset("train", transform=train_transform(), forgery_types=forgeries, jpeg_q75=q75)
-    val_ds = sidtd_dataset("val", forgery_types=forgeries, jpeg_q75=q75)
+    train_ds = sidtd_dataset("train", transform=train_transform(), forgery_types=forgeries, jpeg=args.jpeg)
+    val_ds = sidtd_dataset("val", forgery_types=forgeries, jpeg=args.jpeg)
     loader_args = {"batch_size": args.batch_size, "num_workers": args.workers}
     train_loader = DataLoader(train_ds, shuffle=True, **loader_args)
     val_loader = DataLoader(val_ds, **loader_args)
@@ -84,7 +83,7 @@ def main() -> None:
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     criterion = nn.BCEWithLogitsLoss()
 
-    out_dir = ROOT / "results" / "baseline" / f"{args.train_forgeries}_{'q75' if q75 else 'raw'}"
+    out_dir = ROOT / "results" / "baseline" / f"{args.train_forgeries}_{args.jpeg}_s{args.seed}"
     out_dir.mkdir(parents=True, exist_ok=True)
     best_val = -1.0
     start_epoch = 1
@@ -124,10 +123,10 @@ def main() -> None:
     best_val = auroc(y_val, s_val)  # also correct when re-evaluating with --epochs 0
     score_parts = []
 
-    results = {"train_forgeries": args.train_forgeries, "jpeg": "q75" if q75 else "raw", "best_val_auroc": best_val,
+    results = {"train_forgeries": args.train_forgeries, "jpeg": args.jpeg, "seed": args.seed, "best_val_auroc": best_val,
                "threshold": threshold, "test": {}}
     for forgery_type in TEST_TYPES:
-        test_ds = sidtd_dataset("test", forgery_types=[forgery_type], jpeg_q75=q75)
+        test_ds = sidtd_dataset("test", forgery_types=[forgery_type], jpeg=args.jpeg)
         y, s = predict(model, DataLoader(test_ds, **loader_args), device)
         score_parts.append(pd.DataFrame({"image_path": test_ds.rows["image_path"].to_numpy(), "label": y,
                                          "test_set": forgery_type, "score": s}))

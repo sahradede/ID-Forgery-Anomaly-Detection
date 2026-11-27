@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 from PIL import Image
 
-from src.data.datasets import DEFAULT_SIZE, SIDTD_Q75_DIR, sidtd_dataset
+from src.data.datasets import DEFAULT_SIZE, SIDTD_EQ_DIR, sidtd_dataset
 from src.evaluation.metrics import threshold_for_bpcer
 from src.models.field_patchcore import field_layout, field_scores, nn_maps, to_map_boxes
 from src.models.patchcore import PatchFeatures, extract
@@ -32,7 +32,7 @@ def fit(model: torch.nn.Module, doc_type: str, device: torch.device,
     owner = torch.arange(n, device=device).repeat_interleave(h * w)
 
     layout = field_layout(doc_type, train_ds.rows["source"])
-    source_size = Image.open(SIDTD_Q75_DIR / train_ds.rows["image_path"].iloc[0]).size
+    source_size = Image.open(SIDTD_EQ_DIR / train_ds.rows["image_path"].iloc[0]).size
     boxes = to_map_boxes(layout, source_size, (h, w))
 
     train_fs = field_scores(nn_maps(train_feat, memory, owner, list(range(n))), boxes)

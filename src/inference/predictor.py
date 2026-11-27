@@ -17,11 +17,16 @@ ARTIFACT_DIR = ROOT / "results" / "artifacts" / "field_patchcore"
 
 
 def jpeg_q75(image: Image.Image) -> Image.Image:
-    """Re-encode like the training data (JPEG quality 75, 4:2:0) so every input shares its compression."""
+    """Re-encode once at JPEG quality 75, 4:2:0."""
     buffer = io.BytesIO()
     image.convert("RGB").save(buffer, "JPEG", quality=75, subsampling=2)
     buffer.seek(0)
     return Image.open(buffer).convert("RGB")
+
+
+def match_training_compression(image: Image.Image) -> Image.Image:
+    """Compress twice at quality 75, like every training image in data/sidtd_q75x2."""
+    return jpeg_q75(jpeg_q75(image))
 
 
 class FieldPatchCorePredictor:
@@ -47,7 +52,7 @@ class FieldPatchCorePredictor:
     @torch.no_grad()
     def predict(self, image: Image.Image, doc_type: str) -> dict:
         artifact = self._artifact(doc_type)
-        x = self.transform(jpeg_q75(image)).unsqueeze(0).to(self.device)
+        x = self.transform(match_training_compression(image)).unsqueeze(0).to(self.device)
         anomaly_map = nn_maps(self.model(x).cpu(), artifact["memory"])[0]  # (h, w)
 
         raw = field_scores(anomaly_map.unsqueeze(0), artifact["boxes"])[0]
@@ -105,14 +110,14 @@ if __name__ == "__main__":
 
     import pandas as pd
 
-    from src.data.datasets import SIDTD_Q75_DIR, sidtd_rows
+    from src.data.datasets import SIDTD_EQ_DIR, sidtd_rows
 
     predictor = FieldPatchCorePredictor()
     rows = sidtd_rows("test", doc_types=["esp_id"])
     sample = pd.concat([rows[rows["label"] == 0].head(3), rows[rows["label"] == 1].head(4)])
     for _, r in sample.iterrows():
         start = time.perf_counter()
-        out = predictor.predict(Image.open(SIDTD_Q75_DIR / r["image_path"]), "esp_id")
+        out = predictor.predict(Image.open(SIDTD_EQ_DIR / r["image_path"]), "esp_id")
         print(f"label {r['label']} | true field {r['field']:<15} | score {out['score']:6.2f} "
               f"(threshold {out['threshold']:.2f}) | suspicious {str(out['suspicious']):<5} | "
               f"top field {out['top_field']:<15} | {time.perf_counter() - start:.2f} s")

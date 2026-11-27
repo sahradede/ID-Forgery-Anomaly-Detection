@@ -16,7 +16,9 @@ from torchvision.transforms import v2
 
 ROOT = Path(__file__).resolve().parents[2]
 SIDTD_DIR = ROOT / "data" / "sidtd"
-SIDTD_Q75_DIR = ROOT / "data" / "sidtd_q75"  # all images re-encoded at JPEG quality 75, 4:2:0
+SIDTD_Q75_DIR = ROOT / "data" / "sidtd_q75"  # every image re-encoded once at q75: genuine 1x, forged 2x
+SIDTD_EQ_DIR = ROOT / "data" / "sidtd_q75x2"  # genuine and forged both compressed at q75 twice (default)
+SIDTD_JPEG_DIRS = {"equal": SIDTD_EQ_DIR, "q75": SIDTD_Q75_DIR, "raw": SIDTD_DIR}
 FANTASY_DIR = ROOT / "data" / "fantasyid" / "FantasyID"
 SPLITS_DIR = ROOT / "splits"
 
@@ -90,11 +92,15 @@ def fantasyid_rows(template: str | None = None, folds: Sequence[int] | None = No
     return df
 
 
-def sidtd_dataset(split: str, transform: Callable | None = None, jpeg_q75: bool = True,
+def sidtd_dataset(split: str, transform: Callable | None = None, jpeg: str = "equal",
                   **filters) -> IDDocumentDataset:
-    """jpeg_q75=True reads the re-encoded copy that removes the JPEG-quality shortcut."""
-    root = SIDTD_Q75_DIR if jpeg_q75 else SIDTD_DIR
-    return IDDocumentDataset(sidtd_rows(split, **filters), root, transform)
+    """Which copy of the images to read (see src/data/normalize_jpeg.py).
+
+    "equal" (default): genuine and forged images share the same compression history.
+    "q75": genuine compressed once, forged twice (residual shortcut; control and old results).
+    "raw": original files (genuine q92, forged q75; strong shortcut).
+    """
+    return IDDocumentDataset(sidtd_rows(split, **filters), SIDTD_JPEG_DIRS[jpeg], transform)
 
 
 def fantasyid_dataset(transform: Callable | None = None, **filters) -> IDDocumentDataset:

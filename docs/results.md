@@ -70,3 +70,11 @@ Per-model intervals (group): field-aware PatchCore 0.853 [0.819, 0.886] on inpai
 - With the correct resampling unit the 95% interval for the main comparison includes zero. The result is a trend in favour of the one-class model on the unseen forgery type, not a significant difference. It must be tested on more data (smartphone captures, FantasyID).
 - The image-level run reproduces the earlier numbers exactly, which checks the new code.
 - Caveat: the field-aware design and the all-fields choice were made after looking at SIDTD test results (see `docs/decisions.md`, 2026-11-27), so these SIDTD numbers are not a fully held-out evaluation.
+
+## JPEG double-compression control
+
+| Task | Test AUROC | 95% CI (group) | Documents |
+| --- | --- | --- | --- |
+| Single vs double compression of the same genuine documents (supervised EfficientNet-B0, 30 epochs) | 0.647 | [0.612, 0.688] | 198 |
+
+The difference is weak but detectable, so all SIDTD experiments are rerun on `data/sidtd_q75x2`, where genuine and forged images share the same compression history (see `docs/decisions.md`). Field-aware PatchCore on esp_id: 0.930 (equalized) against 0.924 (single compression).
