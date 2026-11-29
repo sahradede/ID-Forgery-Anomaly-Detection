@@ -12,7 +12,7 @@
 | 2 | Grouped splits (SIDTD by linked source, FantasyID by card), shared dataset classes, metrics, supervised baseline, JPEG shortcut removed | Reference baseline (E1, E2) | Done |
 | 3 | PatchCore and PaDiM, one memory bank per document type | **Gate:** one-class model clearly above chance on pooled SIDTD; compared with baseline Crop & Replace AUROC (0.61-0.70) | Done |
 | 4 | Product v0: FastAPI `/predict` and web UI with the best available model | **Gate:** end-to-end demo works | Done |
-| 5 | Methodology hardening: group bootstrap (done), JPEG double-compression control, baseline with 3-5 seeds, per-type threshold by cross-validation; freeze the field-aware method | Comparison table with honest intervals | In progress |
+| 5 | Methodology hardening: group bootstrap (done), JPEG double-compression control, baseline with 3-5 seeds, per-type threshold by cross-validation (open); freeze the field-aware method | Comparison table with honest intervals | Done |
 | 6 | Forged-region boxes for SIDTD from annotations; localization metric for heatmaps | **Gate:** is the one-class model adequate? If not, focus on the hybrid model | Planned |
 | 7 | Cross-dataset test (SIDTD to FantasyID), Turkish template 5-fold experiment, hybrid model | Generalization results | Planned |
 | 8 | Improvements and ablations (resolution, backbone layers, coreset ratio); best model into the product | Final model | Planned |

@@ -73,3 +73,10 @@ A review of the experiments so far found seven points that must be handled befor
 - `sidtd_dataset(..., jpeg="equal")` reads this copy by default (`"q75"` and `"raw"` reproduce earlier results). The product predictor compresses inputs twice at quality 75 to match the training images.
 - Every SIDTD experiment is rerun on the equalized copy with `scripts/rerun_equal.sh`: supervised baselines E1 and E2 with seeds 42, 43, 44, field-aware PatchCore (all fields), the esp_id product artifact, and a group bootstrap against every baseline seed (`src/evaluation/summarize_rerun.py`). Results before this date (`*_q75` folders) used the single-compression copy.
 - Check on esp_id: field-aware PatchCore gives test AUROC 0.930 on the equalized copy against 0.924 before, so the one-class model was not relying on the compression difference.
+
+## 2026-11-29: Reference results on the equalized images
+- `scripts/rerun_equal.sh` finished: baselines E1 and E2 with three seeds, field-aware PatchCore and the esp_id product artifact (threshold 1.915) on `data/sidtd_q75x2`. These are the reference SIDTD numbers; earlier numbers are superseded (see `docs/results.md`).
+- Main SIDTD claim, restated: on Crop & Replace the field-aware one-class model is ahead of every supervised seed, but the difference is significant for only one of six seed comparisons. It is reported as a consistent trend.
+- E1 (trained with Crop & Replace) is not better than E2 on Crop & Replace, so on SIDTD the advantage cannot be attributed to the forgery type being unseen. The unseen-attack hypothesis is tested on FantasyID (different attacks in training and test).
+- Earlier statements that the advantage is "significant" (presentation, progress report, competition application) must be corrected to "a consistent trend".
+- Next, with the method frozen: SIDTD smartphone clips and FantasyID (cross-dataset and Turkish template). No setting will be chosen from those test results.
