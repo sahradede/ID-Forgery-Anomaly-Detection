@@ -80,3 +80,22 @@ A review of the experiments so far found seven points that must be handled befor
 - E1 (trained with Crop & Replace) is not better than E2 on Crop & Replace, so on SIDTD the advantage cannot be attributed to the forgery type being unseen. The unseen-attack hypothesis is tested on FantasyID (different attacks in training and test).
 - Earlier statements that the advantage is "significant" (presentation, progress report, competition application) must be corrected to "a consistent trend".
 - Next, with the method frozen: SIDTD smartphone clips and FantasyID (cross-dataset and Turkish template). No setting will be chosen from those test results.
+
+## 2026-11-29: FantasyID protocol (written before any full-data FantasyID result)
+Smoke tests on a 14-card subset of two templates only checked that the code runs; their numbers were not used for any choice below.
+**Data findings**
+- FantasyID has the same kind of JPEG shortcut as SIDTD: genuine captures and digital_3 attacks are stored at high quality (luminance table sums 369 or 463), digital_1, digital_2, facedancer and textdiffuser attacks at quality 75 (Pillow default). `src/data/normalize_jpeg_fantasyid.py` writes `data/fantasyid_eq`, where every image ends with exactly three quality-75 compressions (images already at 75: two more, others: three). Remaining difference: digital_3 has one extra high-quality save.
+- After equalization, facedancer and textdiffuser images are identical to their genuine capture outside the altered fields (mean absolute difference 0.00-0.01 grey levels), but digital_1 and digital_2 still differ by about 0.6 grey levels everywhere: their generation pipeline left a global fingerprint. `src/experiments/fantasyid_fingerprint_control.py` tests whether a supervised model can learn it (forgery removed by copying the genuine pixels back into the altered fields).
+- The official split leaks at card level (digital_3 attacks are made from training cards) and has genuine test images only for three templates (chinese2, netherland, singapore). The card-grouped 5-fold protocol is used instead (`src/data/fantasyid_protocol.py`); cards that only appear as attacks get an evaluation fold round-robin per template.
+
+**Protocol**
+- Field-aware PatchCore, frozen as on SIDTD (WideResNet-50 layer2+layer3, 256x384, full memory bank, union field boxes, per-field z-score, document score = maximum). One model per template and fold, fitted on genuine captures of the other four folds. Statistics leave-one-card-out (a card's three captures are excluded together). Field boxes from the per-image annotations, normalized by image size. Threshold from the leave-one-card-out training scores at BPCER 5%.
+- Supervised baseline: EfficientNet-B0 with the SIDTD settings (30 epochs, seed 42 + fold), trained on genuine captures plus digital_1/2 of three folds, validated on the next fold (same classes), tested on the held-out fold.
+- Metrics per attack type (genuine captures of the templates that attack occurs in, plus that attack): pooled out-of-fold AUROC, per-fold mean and standard deviation, and a paired bootstrap of the difference that resamples cards. A difference counts as significant only if its 95% interval excludes zero; all five attack types are reported whatever the outcome.
+
+**Hypotheses**
+- H1: on unseen attacks (digital_3, textdiffuser) field-aware PatchCore has a higher AUROC than the supervised baseline.
+- H2: on seen attacks (digital_1, digital_2) the supervised baseline is better.
+- Facedancer is a face swap of the same kind as in digital_2 on card designs without training attacks; it tests the supervised model on a new design.
+
+**Decision rule for the fingerprint control** (fold 0, 30 epochs): if test AUROC is below 0.60 and its 95% interval includes 0.5, the supervised comparison is run as above. Otherwise the supervised model is trained and validated on "transplanted" digital_1/2 attacks (the genuine capture with only the altered fields, plus a 3% margin, taken from the attack), so that it cannot use the fingerprint; this is recorded before stage 2 is run.

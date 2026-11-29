@@ -20,6 +20,8 @@ SIDTD_Q75_DIR = ROOT / "data" / "sidtd_q75"  # every image re-encoded once at q7
 SIDTD_EQ_DIR = ROOT / "data" / "sidtd_q75x2"  # genuine and forged both compressed at q75 twice (default)
 SIDTD_JPEG_DIRS = {"equal": SIDTD_EQ_DIR, "q75": SIDTD_Q75_DIR, "raw": SIDTD_DIR}
 FANTASY_DIR = ROOT / "data" / "fantasyid" / "FantasyID"
+FANTASY_EQ_DIR = ROOT / "data" / "fantasyid_eq"  # every image ends with three q75 compressions (default)
+FANTASY_JPEG_DIRS = {"equal": FANTASY_EQ_DIR, "raw": FANTASY_DIR}
 SPLITS_DIR = ROOT / "splits"
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -103,8 +105,9 @@ def sidtd_dataset(split: str, transform: Callable | None = None, jpeg: str = "eq
     return IDDocumentDataset(sidtd_rows(split, **filters), SIDTD_JPEG_DIRS[jpeg], transform)
 
 
-def fantasyid_dataset(transform: Callable | None = None, **filters) -> IDDocumentDataset:
-    return IDDocumentDataset(fantasyid_rows(**filters), FANTASY_DIR, transform)
+def fantasyid_dataset(transform: Callable | None = None, jpeg: str = "equal", **filters) -> IDDocumentDataset:
+    """jpeg="equal" (default) reads the copy with an equal compression history; "raw" the original files."""
+    return IDDocumentDataset(fantasyid_rows(**filters), FANTASY_JPEG_DIRS[jpeg], transform)
 
 
 if __name__ == "__main__":
