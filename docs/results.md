@@ -150,3 +150,26 @@ Pooled out-of-fold AUROC, per-fold mean ± standard deviation, error rates at th
 - **digital_3** (0.713) is detected about as well as digital_1/2 but less often at the right field (0.58).
 - **BPCER on the test folds is 8-12%, not the targeted 5%.** The threshold from the leave-one-card-out training scores is too low for new cards. The per-fold standard deviations are small (≤ 0.033), so the AUROC values are stable across folds.
 - The comparison with the supervised baseline (hypotheses H1, H2) follows in stage 2.
+
+## FantasyID, stage 2: field-aware PatchCore against the supervised baseline (2026-11-30)
+
+Supervised baseline: EfficientNet-B0, trained on genuine captures and transplanted digital_1/2 attacks (see `docs/decisions.md`, 2026-11-30), one model per fold, seed 42 + fold. Both models scored on the same out-of-fold test images (original files after JPEG equalization). Difference = field-aware minus supervised, paired bootstrap resampling cards (2,000 replicates). Produced by `bash scripts/run_fantasyid.sh 2`; summary in `results/fantasyid/summary_equal_transplanted.json`.
+
+| Attack | FantasyID category | Field-aware PatchCore AUROC [95% CI] | Supervised AUROC [95% CI] | Difference [95% CI] | Share ≤ 0 | Genuine / forged |
+| --- | --- | --- | --- | --- | --- | --- |
+| digital_1 | seen attack, seen design | 0.724 [0.697, 0.751] | 0.996 [0.993, 0.999] | -0.272 [-0.299, -0.244] | 1.000 | 633 / 633 |
+| digital_2 | seen attack, seen design | 0.775 [0.750, 0.802] | 0.993 [0.988, 0.997] | -0.219 [-0.244, -0.192] | 1.000 | 633 / 633 |
+| digital_3 | unseen attack, seen design | 0.713 [0.686, 0.741] | 0.499 [0.485, 0.513] | +0.214 [+0.184, +0.246] | 0.000 | 633 / 786 |
+| facedancer | seen attack, unseen design | 0.461 [0.427, 0.495] | 0.889 [0.849, 0.930] | -0.428 [-0.480, -0.374] | 1.000 | 300 / 150 |
+| textdiffuser | unseen attack, unseen design | 0.965 [0.947, 0.980] | 0.516 [0.483, 0.553] | +0.449 [+0.406, +0.486] | 0.000 | 300 / 149 |
+
+Per-fold AUROC, mean ± standard deviation (field-aware / supervised): digital_1 0.727 ± 0.027 / 0.997 ± 0.003; digital_2 0.775 ± 0.025 / 0.995 ± 0.005; digital_3 0.713 ± 0.029 / 0.502 ± 0.019; facedancer 0.463 ± 0.033 / 0.903 ± 0.076; textdiffuser 0.966 ± 0.009 / 0.511 ± 0.090.
+
+Supervised AUROC per capture device (huawei / iphone / scan): digital_1 0.993 / 0.999 / 0.997; digital_2 0.991 / 0.996 / 0.993; digital_3 0.488 / 0.500 / 0.509; facedancer 0.896 / 0.888 / 0.885; textdiffuser 0.521 / 0.499 / 0.528.
+
+### Observations
+- **H1 (unseen attacks) is supported.** On both attack types the supervised model never saw, it is at chance level (digital_3 0.499, textdiffuser 0.516), while field-aware PatchCore reaches 0.713 and 0.965. Both differences are large and their intervals exclude zero (+0.214 and +0.449). This is the result SIDTD could not give: here the test attacks really differ from the training attacks.
+- **H2 (seen attacks) is supported.** On digital_1/2 the supervised model is nearly perfect (0.99) and clearly better than the one-class model (by 0.22-0.27). It was trained without the global fingerprint, so this is detection of the edited fields, not of the generation pipeline.
+- **Face swaps:** the supervised model, trained with face swaps of the same kind, also detects facedancer on card designs it has no attacks for (0.889); the one-class model does not (0.461). The field-aware model's blind spot is the photo field, not new designs.
+- **The two models are complementary.** Each is strong where the other fails: the supervised model on attack types it was trained on, the one-class model on new ones, with the suspicious field indicated. This is the motivation for the hybrid model in the plan; it has not been built or tested yet.
+- **Limits:** one supervised seed per fold (seed 42 + fold), against three seeds on SIDTD; the per-fold standard deviations are small except supervised textdiffuser (0.090) and facedancer (0.076). FantasyID cards are fantasy designs printed and captured by the dataset authors, not real documents.
