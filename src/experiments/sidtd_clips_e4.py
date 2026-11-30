@@ -113,12 +113,15 @@ def score_all(args) -> None:
         {"threshold": threshold_for_bpcer(pd.concat(val_parts)["score"], bpcer=0.05)}))
 
 
-def summarize() -> dict:
-    frames = pd.read_csv(OUT / "frame_scores.csv", keep_default_na=False)
-    templates = pd.read_csv(OUT / "template_scores.csv", keep_default_na=False)
+def summarize(out: Path = OUT) -> dict:
+    """Metrics from out/frame_scores.csv; template rows from out/template_scores.csv when present."""
+    frames = pd.read_csv(out / "frame_scores.csv", keep_default_na=False)
+    has_templates = (out / "template_scores.csv").exists()
+    templates = pd.read_csv(out / "template_scores.csv", keep_default_na=False) if has_templates else frames.iloc[:0]
     split = pd.read_csv(ROOT / "splits" / "sidtd_grouped.csv").set_index("image_path")
-    templates["group"] = split.loc[templates["image_path"], "group"].to_numpy()
-    threshold = json.loads((OUT / "threshold.json").read_text())["threshold"]
+    if has_templates:
+        templates["group"] = split.loc[templates["image_path"], "group"].to_numpy()
+    threshold = json.loads((out / "threshold.json").read_text())["threshold"]
     genuine = frames[frames["label"] == 0]
 
     def rejected(s):
@@ -132,11 +135,12 @@ def summarize() -> dict:
         "bpcer_frames_ci": boot_ci({v: g["score"].to_numpy() for v, g in genuine.groupby("video")}, rejected),
         "bpcer_videos_median": rejected(per_video),
         "bpcer_videos_ci": boot_ci({v: np.array([s]) for v, s in per_video.items()}, rejected),
-        "bpcer_test_templates": rejected(genuine_templates["score"]),
-        "bpcer_test_templates_ci": boot_ci({g: d["score"].to_numpy() for g, d in genuine_templates.groupby("group")},
-                                           rejected),
+        **({"bpcer_test_templates": rejected(genuine_templates["score"]),
+            "bpcer_test_templates_ci": boot_ci({g: d["score"].to_numpy()
+                                                for g, d in genuine_templates.groupby("group")}, rejected)}
+           if has_templates else {}),
         "median_score_frames": float(genuine["score"].median()),
-        "median_score_test_templates": float(genuine_templates["score"].median()),
+        **({"median_score_test_templates": float(genuine_templates["score"].median())} if has_templates else {}),
         "bpcer_frames_by_doc_type": genuine.groupby("doc_type")["score"].apply(rejected).round(3).to_dict(),
         "n_genuine_frames": len(genuine), "n_genuine_videos": int(genuine["video"].nunique()),
     }
@@ -150,9 +154,10 @@ def summarize() -> dict:
                      **{k: round(v, 3) for k, v in pad_metrics(y, s, threshold).items()},
                      "field_hit_rate": round(float((forged["top_field"] == forged["field"]).mean()), 3),
                      "n_forged_frames": len(forged), "n_forged_videos": int(forged["video"].nunique())}
-        tpl = templates[(templates["label"] == 0) | ((templates["forgery_type"] == name) if name != "all"
-                                                     else (templates["label"] == 1))]
-        e4b[name]["auroc_test_templates"] = round(auroc(tpl["label"], tpl["score"]), 3)
+        if has_templates:
+            tpl = templates[(templates["label"] == 0) | ((templates["forgery_type"] == name) if name != "all"
+                                                         else (templates["label"] == 1))]
+            e4b[name]["auroc_test_templates"] = round(auroc(tpl["label"], tpl["score"]), 3)
 
     # control: z-scores of fields that were not altered, forged against genuine; the same on the
     # test templates (no capture difference) shows what to expect without a confound
@@ -164,13 +169,14 @@ def summarize() -> dict:
         return round(auroc(y, s), 3), group_bootstrap_auroc(y, s, g)
 
     ctrl_auroc, ctrl_ci = unaltered(frames)
-    tpl_auroc, tpl_ci = unaltered(templates)
     confounded = ctrl_auroc >= CONTROL_RULE["min_auroc"] and ctrl_ci[0] > 0.5
     e4b["control_unaltered_fields"] = {"auroc": ctrl_auroc, "auroc_ci": ctrl_ci,
-                                       "auroc_test_templates": tpl_auroc, "auroc_test_templates_ci": tpl_ci,
                                        "dominated_by_capture_difference": bool(confounded)}
+    if has_templates:
+        tpl_auroc, tpl_ci = unaltered(templates)
+        e4b["control_unaltered_fields"].update(auroc_test_templates=tpl_auroc, auroc_test_templates_ci=tpl_ci)
     results = {"E4a": e4a, "E4b": e4b}
-    (OUT / "metrics.json").write_text(json.dumps(results, indent=2))
+    (out / "metrics.json").write_text(json.dumps(results, indent=2))
     return results
 
 
