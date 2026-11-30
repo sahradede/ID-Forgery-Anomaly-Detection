@@ -126,3 +126,6 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 - Method otherwise frozen (`src/experiments/sidtd_clips_e4c.py`): per document type, memory bank and field statistics from the training frames, statistics leave-one-video-out, union field boxes of the training documents, threshold at BPCER 5% on the validation frames. Same test frames, compression handling and metrics as E4.
 - E4c-a (main): BPCER of the genuine test frames, per frame and per video; a value close to 5% means the method works under phone capture when its reference set is captured the same way.
 - E4c-b: forged against genuine frames with the same unaltered-field control and rule as E4b. The genuine reference and test frames are MIDV-2020 captures and the forged frames CVC captures, so a confound is expected here; if the rule flags it, the E4c-b AUROC is reported as dominated by the capture difference and only the field hit rate is discussed.
+
+## 2026-11-30: FantasyID supervised baseline with seeds 43 and 44
+- The FantasyID comparison used one supervised seed (42 + fold). To match the SIDTD reference results, the baseline is trained again with seeds 43 and 44, nothing else changed (`scripts/run_fantasyid_seeds.sh`). All three seeds are reported; no seed is selected.
