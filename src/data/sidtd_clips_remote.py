@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from remotezip import RemoteZip
@@ -37,17 +40,47 @@ def list_members() -> None:
         print(" ", info.filename)
 
 
-def fetch(selection: Path) -> None:
+def fetch(selection: Path, workers: int = 4, retries: int = 3) -> None:
+    """Fetch members in parallel; a request that stalls times out and is retried.
+
+    Each file is written to a temporary name and renamed when complete, so an interrupted
+    run never leaves a truncated file that a later run would skip.
+    """
     with open(selection) as f:
         names = [row["name"] for row in csv.DictReader(f)]
-    todo = [n for n in names if not (OUT / "files" / n).exists()]
+    target = OUT / "files"
+    todo = [n for n in names if not ((target / n).exists() and (target / n).stat().st_size > 0)]
     print(f"{len(names)} selected, {len(names) - len(todo)} already here, fetching {len(todo)}")
-    with RemoteZip(URL) as archive:
-        for i, name in enumerate(todo, 1):
-            archive.extract(name, OUT / "files")
-            if i % 200 == 0:
-                print(f"  {i}/{len(todo)}")
-    print("done")
+    local = threading.local()
+
+    def get(name: str) -> str | None:
+        for attempt in range(1, retries + 1):
+            try:
+                if not hasattr(local, "archive"):
+                    local.archive = RemoteZip(URL, timeout=(10, 60))
+                data = local.archive.read(name)
+                path = target / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(path.suffix + ".part")
+                tmp.write_bytes(data)
+                tmp.replace(path)
+                return None
+            except Exception as error:  # network errors: start a new connection and retry
+                local.__dict__.pop("archive", None)
+                if attempt == retries:
+                    return f"{name}: {error}"
+                time.sleep(2 * attempt)
+
+    failed = []
+    with ThreadPoolExecutor(workers) as pool:
+        for i, error in enumerate(pool.map(get, todo), 1):
+            if error:
+                failed.append(error)
+            if i % 100 == 0:
+                print(f"  {i}/{len(todo)}", flush=True)
+    print(f"done, {len(failed)} failed" + ("; run the same command again" if failed else ""))
+    for error in failed[:5]:
+        print("  ", error)
 
 
 def main() -> None:
