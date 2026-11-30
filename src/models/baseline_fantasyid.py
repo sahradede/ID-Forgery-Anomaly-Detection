@@ -65,8 +65,14 @@ def training_dataset(rows: pd.DataFrame, index: pd.DataFrame, root: Path, transf
     if mode == "original":
         return IDDocumentDataset(rows, root, transform)
     rows = with_genuine_pair(rows, index)
-    rows = rows[(rows["label"] == 0) | rows["genuine_path"].notna()]  # attacks without a genuine pair are dropped
-    return TransplantDataset(rows, root, transform)
+    # attacks without a genuine capture of the same size are dropped (in FantasyID: the three
+    # digital_2 images of chinese-001_03, which are a few pixels larger or smaller than their capture)
+    usable = [label == 0 or (isinstance(g, str) and Image.open(root / p).size == Image.open(root / g).size)
+              for label, p, g in zip(rows["label"], rows["image_path"], rows["genuine_path"])]
+    dropped = len(rows) - sum(usable)
+    if dropped:
+        print(f"{dropped} attacks without a same-size genuine capture left out")
+    return TransplantDataset(rows[usable], root, transform)
 
 
 def run_fold(fold: int, index: pd.DataFrame, root: Path, device, args, out_dir: Path) -> pd.DataFrame:
