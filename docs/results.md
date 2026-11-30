@@ -173,3 +173,33 @@ Supervised AUROC per capture device (huawei / iphone / scan): digital_1 0.993 / 
 - **Face swaps:** the supervised model, trained with face swaps of the same kind, also detects facedancer on card designs it has no attacks for (0.889); the one-class model does not (0.461). The field-aware model's blind spot is the photo field, not new designs.
 - **The two models are complementary.** Each is strong where the other fails: the supervised model on attack types it was trained on, the one-class model on new ones, with the suspicious field indicated. This is the motivation for the hybrid model in the plan; it has not been built or tested yet.
 - **Limits:** one supervised seed per fold (seed 42 + fold), against three seeds on SIDTD; the per-fold standard deviations are small except supervised textdiffuser (0.090) and facedancer (0.076). FantasyID cards are fantasy designs printed and captured by the dataset authors, not real documents.
+
+## E4: SIDTD smartphone frames (2026-11-30)
+
+Design and rules in `docs/decisions.md` (2026-11-30), written before scoring. Frozen field-aware PatchCore fitted on the genuine training templates; threshold 3.49 (BPCER 5% on the validation genuine templates). Test documents only: 1,980 genuine frames from 198 videos, 309 forged frames from 31 videos, both with the same compression history. The same run reproduces the reference template results (AUROC 0.851 inpainting, 0.737 Crop & Replace). Produced by `python -m src.experiments.sidtd_clips_e4`; numbers in `results/sidtd_clips/metrics.json`.
+
+### E4a: genuine documents filmed with a phone
+
+| Images | BPCER at the template threshold [95% CI] | Median document score |
+| --- | --- | --- |
+| Genuine test templates | 0.056 [0.021, 0.092] | 1.5 |
+| Genuine test frames, per frame | 1.000 [1.000, 1.000] | 30.4 |
+| Genuine test videos, median frame score | 1.000 [1.000, 1.000] | - |
+
+Every genuine frame of every document type is rejected. Median document scores per type range from 14.6 (rus_internalpassport) to 46.4 (aze_passport), against a threshold of 3.49. A third of all field z-scores of genuine frames are above the threshold, and the highest scores sit in small fields with little variation between templates (gender, number, MRZ).
+
+### E4b: forged against genuine frames
+
+| Forgeries | Frames AUROC [95% CI] | Templates AUROC | Field hit rate (frames) | Forged frames / videos |
+| --- | --- | --- | --- | --- |
+| All | 0.538 [0.458, 0.617] | 0.837 | 0.045 | 309 / 31 |
+| Inpainting | 0.522 [0.428, 0.620] | 0.851 | 0.059 | 239 / 24 |
+| Crop & Replace | 0.594 [0.474, 0.771] | 0.737 | 0.000 | 70 / 7 |
+
+Control (unaltered fields only, forged against genuine): 0.496 [0.468, 0.525] on frames, 0.541 [0.520, 0.561] on templates. By the pre-registered rule the frame result is not dominated by the capture difference; there is simply no signal left to be confounded.
+
+### Observations
+- **The template-fitted model does not transfer to phone captures.** All genuine frames are rejected and forged frames are not separated from genuine ones (AUROC ≈ 0.5, field hit rate ≈ 0.05). Capture changes (blur, lighting, print, lamination, dewarping) push every field far outside the narrow variation of clean templates; the per-field z-scores of small fixed fields, whose template spread is tiny, are affected most.
+- **The model must be fitted on images from the same capture conditions it is used on.** On FantasyID, where the memory bank was built from genuine captures of the same devices, the same method reaches 0.71-0.97 on new attacks. For the product, the reference set per document type has to consist of genuine phone captures, not templates.
+- **Report as a negative result with its cause**, not as a failure of the experiment: it fixes the product requirement above. A follow-up that fits the model on genuine frames of the training documents is possible, but then genuine (MIDV-2020) and forged (CVC) captures differ in pipeline, so it would need the same unaltered-field control and a new pre-registered rule.
+- Bootstrap: replicates that draw no forged group are now skipped (`group_bootstrap_auroc`), as in `paired_bootstrap`; this only affected the Crop & Replace interval here (7 forged groups). Earlier results are unchanged because no earlier replicate lacked a class.

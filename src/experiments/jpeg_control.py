@@ -59,8 +59,10 @@ def group_bootstrap_auroc(labels, scores, groups, n_boot: int = 2000, seed: int 
     unique = np.unique(groups)
     members = {g: np.where(groups == g)[0] for g in unique}
     values = []
-    for _ in range(n_boot):
+    while len(values) < n_boot:
         idx = np.concatenate([members[g] for g in rng.choice(unique, len(unique))])
+        if len(np.unique(labels[idx])) < 2:  # a replicate without one class has no AUROC
+            continue
         values.append(auroc(labels[idx], scores[idx]))
     return [round(float(np.percentile(values, 2.5)), 3), round(float(np.percentile(values, 97.5)), 3)]
 
