@@ -100,3 +100,31 @@ def union_layout(image_paths) -> dict:
                 box = (min(old[0], box[0]), min(old[1], box[1]), max(old[2], box[2]), max(old[3], box[3]))
             layout[key] = box
     return layout
+
+
+FIELD_MARGIN = 0.03  # fraction of the image width/height added around each altered field
+
+
+def paste_altered_fields(target: np.ndarray, source: np.ndarray, image_path: str,
+                         margin: float = FIELD_MARGIN) -> np.ndarray:
+    """Copy the pixels of the altered fields of `image_path` (plus a margin) from source into target."""
+    if target.shape != source.shape:
+        raise ValueError(f"{image_path}: attack and genuine capture differ in size")
+    h, w = target.shape[:2]
+    boxes, altered = read_regions(image_path)
+    for key in altered:
+        if key not in boxes:
+            continue
+        x0, y0, x1, y1 = boxes[key]
+        ys = slice(max(0, int((y0 - margin) * h)), min(h, int(np.ceil((y1 + margin) * h))))
+        xs = slice(max(0, int((x0 - margin) * w)), min(w, int(np.ceil((x1 + margin) * w))))
+        target[ys, xs] = source[ys, xs]
+    return target
+
+
+def with_genuine_pair(rows: pd.DataFrame, index: pd.DataFrame) -> pd.DataFrame:
+    """Add `genuine_path`: the genuine capture of the same card on the same device (attacks only)."""
+    genuine = index[index["label"] == 0].set_index(["card_id", "device"])["image_path"]
+    paths = [genuine.get((c, d)) if label == 1 else None
+             for c, d, label in zip(rows["card_id"], rows["device"], rows["label"])]
+    return rows.assign(genuine_path=paths)

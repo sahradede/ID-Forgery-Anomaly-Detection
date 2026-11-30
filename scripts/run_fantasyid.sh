@@ -30,11 +30,11 @@ if [ "$stage" = "1" ]; then
 
   echo "== Stage 1 done. Send the fingerprint control result before running stage 2."
 elif [ "$stage" = "2" ]; then
-  echo "== Supervised baseline, 5 folds (equal compression)"
-  python -m src.models.baseline_fantasyid --jpeg equal 2>&1 | tee results/logs/fantasyid_baseline_equal.log
+  echo "== Supervised baseline, 5 folds (equal compression, transplanted training attacks)"
+  python -m src.models.baseline_fantasyid --jpeg equal --train-attacks transplanted 2>&1 | tee results/logs/fantasyid_baseline_equal.log
 
   echo "== Comparison"
-  python -m src.evaluation.summarize_fantasyid --jpeg equal | tee results/logs/fantasyid_summary_equal.md
+  python -m src.evaluation.summarize_fantasyid --jpeg equal --train-attacks transplanted | tee results/logs/fantasyid_summary_equal.md
 else
   echo "Usage: bash scripts/run_fantasyid.sh 1|2" && exit 1
 fi

@@ -5,6 +5,13 @@ Card-grouped cross-validation over the 5 evaluation folds. For test fold k the v
 and on the attacks FantasyID provides for training (digital_1, digital_2); validation uses the same
 classes, so no unseen attack is used for model selection. Every test image is scored once, by the
 model of its fold. Test attacks: digital_1/2 (seen), digital_3, facedancer, textdiffuser.
+
+digital_1/2 images carry a global processing fingerprint outside the altered fields that a
+supervised model can learn (fingerprint control, test AUROC 0.579 [0.543, 0.617]). With
+--train-attacks transplanted (default, decided by the pre-registered rule in docs/decisions.md)
+every training and validation attack is rebuilt as its genuine capture with only the altered
+fields (plus a 3% margin) taken from the attack, so the fingerprint is not available for learning.
+Test images are always the original files. --train-attacks original trains on the attacks as given.
 """
 from __future__ import annotations
 
@@ -12,13 +19,16 @@ import argparse
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import torch
+from PIL import Image
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset
 
 from src.data.datasets import FANTASY_JPEG_DIRS, IDDocumentDataset, default_transform
-from src.data.fantasyid_protocol import N_FOLDS, SEEN_BY_SUPERVISED, fantasyid_eval_index
+from src.data.fantasyid_protocol import (N_FOLDS, SEEN_BY_SUPERVISED, fantasyid_eval_index, paste_altered_fields,
+                                         with_genuine_pair)
 from src.evaluation.metrics import auroc
 from src.models.baseline import build_model, predict, train_transform
 
@@ -31,6 +41,34 @@ def trainable(rows: pd.DataFrame, folds: list[int]) -> pd.DataFrame:
     return rows[keep]
 
 
+class TransplantDataset(Dataset):
+    """Genuine captures as they are; attacks as genuine capture + altered fields of the attack."""
+
+    def __init__(self, rows: pd.DataFrame, root: Path, transform):
+        self.rows, self.root, self.transform = rows.reset_index(drop=True), root, transform
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, i: int) -> dict:
+        row = self.rows.iloc[i]
+        if row["label"] == 1:
+            attack = np.asarray(Image.open(self.root / row["image_path"]).convert("RGB"))
+            genuine = np.asarray(Image.open(self.root / row["genuine_path"]).convert("RGB")).copy()
+            image = Image.fromarray(paste_altered_fields(genuine, attack, row["image_path"]))
+        else:
+            image = Image.open(self.root / row["image_path"]).convert("RGB")
+        return {"image": self.transform(image), "label": int(row["label"]), "path": row["image_path"]}
+
+
+def training_dataset(rows: pd.DataFrame, index: pd.DataFrame, root: Path, transform, mode: str) -> Dataset:
+    if mode == "original":
+        return IDDocumentDataset(rows, root, transform)
+    rows = with_genuine_pair(rows, index)
+    rows = rows[(rows["label"] == 0) | rows["genuine_path"].notna()]  # attacks without a genuine pair are dropped
+    return TransplantDataset(rows, root, transform)
+
+
 def run_fold(fold: int, index: pd.DataFrame, root: Path, device, args, out_dir: Path) -> pd.DataFrame:
     fold_dir = out_dir / f"fold{fold}"
     fold_dir.mkdir(parents=True, exist_ok=True)
@@ -40,9 +78,12 @@ def run_fold(fold: int, index: pd.DataFrame, root: Path, device, args, out_dir: 
     test_rows = index[index["eval_fold"] == fold]
 
     loader_args = {"batch_size": args.batch_size, "num_workers": args.workers}
-    train_loader = DataLoader(IDDocumentDataset(train_rows, root, train_transform()), shuffle=True, **loader_args)
-    val_loader = DataLoader(IDDocumentDataset(val_rows, root, default_transform()), **loader_args)
-    print(f"fold {fold} | train {len(train_rows)} | val {len(val_rows)} | test {len(test_rows)}")
+    train_set = training_dataset(train_rows, index, root, train_transform(), args.train_attacks)
+    val_set = training_dataset(val_rows, index, root, default_transform(), args.train_attacks)
+    train_loader = DataLoader(train_set, shuffle=True, **loader_args)
+    val_loader = DataLoader(val_set, **loader_args)
+    print(f"fold {fold} | train {len(train_set)} | val {len(val_set)} | test {len(test_rows)} "
+          f"| training attacks: {args.train_attacks}")
 
     torch.manual_seed(args.seed + fold)
     model = build_model().to(device)
@@ -69,7 +110,7 @@ def run_fold(fold: int, index: pd.DataFrame, root: Path, device, args, out_dir: 
             total += loss.item() * len(y)
         y_val, s_val = predict(model, val_loader, device)
         val_auroc = auroc(y_val, s_val)
-        print(f"fold {fold} epoch {epoch}/{args.epochs} | train loss {total / len(train_rows):.4f} "
+        print(f"fold {fold} epoch {epoch}/{args.epochs} | train loss {total / len(train_set):.4f} "
               f"| val AUROC {val_auroc:.4f}")
         if val_auroc > best_val:
             best_val = val_auroc
@@ -92,6 +133,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--folds", type=int, nargs="+", default=list(range(N_FOLDS)))
     parser.add_argument("--jpeg", choices=["equal", "raw"], default="equal")
+    parser.add_argument("--train-attacks", choices=["transplanted", "original"], default="transplanted")
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=3e-4)
@@ -104,7 +146,7 @@ def main() -> None:
     index = fantasyid_eval_index()
     if args.templates:
         index = index[index["template"].isin(args.templates)]
-    out_dir = ROOT / "results" / "fantasyid" / "baseline" / f"{args.jpeg}_s{args.seed}"
+    out_dir = ROOT / "results" / "fantasyid" / "baseline" / f"{args.jpeg}_{args.train_attacks}_s{args.seed}"
     for fold in args.folds:
         if (out_dir / f"fold{fold}" / "test_scores.csv").exists():
             print(f"fold {fold}: done, skipped")

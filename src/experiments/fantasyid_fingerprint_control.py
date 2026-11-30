@@ -27,13 +27,13 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 from src.data.datasets import FANTASY_JPEG_DIRS, default_transform
-from src.data.fantasyid_protocol import N_FOLDS, SEEN_BY_SUPERVISED, fantasyid_eval_index, read_regions
+from src.data.fantasyid_protocol import (FIELD_MARGIN, N_FOLDS, SEEN_BY_SUPERVISED, fantasyid_eval_index,
+                                         paste_altered_fields)
 from src.evaluation.metrics import auroc
 from src.experiments.jpeg_control import group_bootstrap_auroc
 from src.models.baseline import build_model, predict, train_transform
 
 ROOT = Path(__file__).resolve().parents[2]
-MARGIN = 0.03  # fraction of the image width/height added around each altered field
 
 
 def fingerprint_rows(index: pd.DataFrame, folds: list[int]) -> pd.DataFrame:
@@ -60,15 +60,7 @@ class FingerprintDataset(Dataset):
         image = np.asarray(Image.open(self.root / row["image_path"]).convert("RGB")).copy()
         if row["label"] == 1:
             genuine = np.asarray(Image.open(self.root / row["genuine_path"]).convert("RGB"))
-            h, w = image.shape[:2]
-            boxes, altered = read_regions(row["image_path"])
-            for key in altered:
-                if key not in boxes:
-                    continue
-                x0, y0, x1, y1 = boxes[key]
-                ys = slice(max(0, int((y0 - MARGIN) * h)), min(h, int(np.ceil((y1 + MARGIN) * h))))
-                xs = slice(max(0, int((x0 - MARGIN) * w)), min(w, int(np.ceil((x1 + MARGIN) * w))))
-                image[ys, xs] = genuine[ys, xs]
+            image = paste_altered_fields(image, genuine, row["image_path"])
         return {"image": self.transform(Image.fromarray(image)), "label": int(row["label"]), "path": row["image_path"]}
 
 
@@ -123,7 +115,7 @@ def main() -> None:
 
     model.load_state_dict(torch.load(out_dir / "best.pt", map_location=device))
     y, s = predict(model, test_loader, device)
-    results = {"epochs": args.epochs, "seed": args.seed, "margin": MARGIN, "best_val_auroc": best_val,
+    results = {"epochs": args.epochs, "seed": args.seed, "margin": FIELD_MARGIN, "best_val_auroc": best_val,
                "test_auroc": auroc(y, s),
                "test_auroc_ci_group": group_bootstrap_auroc(y, s, test_rows["card_id"].to_numpy()),
                "n_genuine": int((y == 0).sum()), "n_attacks": int((y == 1).sum())}

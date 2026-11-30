@@ -117,3 +117,36 @@ Field-aware PatchCore per document type (all forgeries): alb_id 0.850, aze_passp
 - **Seed variance is large on Crop & Replace** (E1 ranges from 0.51 to 0.66). Single-seed comparisons, including the earlier ones in this file, are not reliable.
 - **Effect of the residual JPEG shortcut:** E1 on inpainting drops from 0.978 (single compression) to 0.952 ± 0.003, so the supervised model did use the compression difference a little. Field-aware PatchCore is unchanged (0.853 → 0.851; 0.743 → 0.737), so the one-class model did not rely on it.
 - **Caveat:** the field-aware design was developed while looking at SIDTD test results (see `docs/decisions.md`); the SIDTD numbers are not a fully held-out evaluation.
+
+## FantasyID, stage 1 (2026-11-30)
+
+Protocol as pre-registered in `docs/decisions.md` (2026-11-29): card-grouped 5-fold cross-validation, 13 templates, 3,284 images. Produced by `bash scripts/run_fantasyid.sh 1`.
+
+### Fingerprint control (digital_1/2 with the altered fields copied back from the genuine capture)
+
+| Test AUROC | 95% CI (card bootstrap) | Best validation AUROC | Test genuine / attacks |
+| --- | --- | --- | --- |
+| 0.579 | [0.543, 0.617] | 0.544 | 141 / 282 |
+
+The interval excludes 0.5: the global fingerprint is weak but learnable. By the pre-registered rule, the supervised baseline is trained on transplanted attacks (see `docs/decisions.md`, 2026-11-30).
+
+### Field-aware PatchCore (no forgeries used)
+
+Pooled out-of-fold AUROC, per-fold mean ± standard deviation, error rates at the threshold set to BPCER 5% on the training scores (leave-one-card-out), and the share of detected attacks whose top field is an altered field. Genuine: captures of the templates the attack occurs in.
+
+| Attack | FantasyID category | AUROC (equal JPEG) | Per fold | APCER | BPCER | Field hit rate | AUROC (original files) | Genuine / forged |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| digital_1 | seen attack, seen design | 0.724 | 0.727 ± 0.027 | 0.706 | 0.117 | 0.83 | 0.727 | 633 / 633 |
+| digital_2 | seen attack, seen design | 0.775 | 0.775 ± 0.025 | 0.556 | 0.117 | 0.85 | 0.775 | 633 / 633 |
+| digital_3 | unseen attack, same design | 0.713 | 0.713 ± 0.029 | 0.637 | 0.117 | 0.58 | 0.714 | 633 / 786 |
+| facedancer | seen attack, unseen design | 0.461 | 0.463 ± 0.033 | 0.980 | 0.083 | 0.28 | 0.462 | 300 / 150 |
+| textdiffuser | unseen attack, unseen design | 0.965 | 0.966 ± 0.009 | 0.168 | 0.083 | 0.94 | 0.965 | 300 / 149 |
+
+("Seen" refers to the supervised model; the field-aware model sees no attack at all.)
+
+### Observations
+- **No JPEG shortcut in the one-class model:** results on the original files and on the equalized copy differ by at most 0.003 AUROC. As on SIDTD, a model fitted only on genuine captures cannot exploit a compression difference between classes.
+- **Text edits are found, face swaps are not.** Text replacement (textdiffuser 0.965, digital_1/2 0.72-0.78) is detected, and in most detected cases the top field is the edited one (0.83-0.94). Face swaps (facedancer) are not detected at all: AUROC 0.46 is at chance level, and the photo field rarely has the highest score (0.28). A likely reason is that a swapped face is still a natural, well-aligned face, so the features of the photo field stay close to those of genuine photos; this was not tested. This is a limitation of the method, not of the protocol, and is reported as such.
+- **digital_3** (0.713) is detected about as well as digital_1/2 but less often at the right field (0.58).
+- **BPCER on the test folds is 8-12%, not the targeted 5%.** The threshold from the leave-one-card-out training scores is too low for new cards. The per-fold standard deviations are small (≤ 0.033), so the AUROC values are stable across folds.
+- The comparison with the supervised baseline (hypotheses H1, H2) follows in stage 2.

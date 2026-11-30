@@ -99,3 +99,9 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 - Facedancer is a face swap of the same kind as in digital_2 on card designs without training attacks; it tests the supervised model on a new design.
 
 **Decision rule for the fingerprint control** (fold 0, 30 epochs): if test AUROC is below 0.60 and its 95% interval includes 0.5, the supervised comparison is run as above. Otherwise the supervised model is trained and validated on "transplanted" digital_1/2 attacks (the genuine capture with only the altered fields, plus a 3% margin, taken from the attack), so that it cannot use the fingerprint; this is recorded before stage 2 is run.
+
+## 2026-11-30: FantasyID fingerprint control result, supervised training on transplanted attacks
+- Fingerprint control (fold 0, 30 epochs): test AUROC 0.579, 95% card-bootstrap interval [0.543, 0.617]. It is below 0.60 but the interval excludes 0.5, so the pre-registered condition for using the original digital_1/2 files is not met.
+- As decided on 2026-11-29, the supervised baseline is trained and validated on transplanted attacks: the genuine capture of the same card and device, with only the altered fields (plus a 3% margin) copied from the attack. `src/models/baseline_fantasyid.py --train-attacks transplanted` (default). Attacks without a genuine capture of the same card and device are left out of training and validation. Test images are always the original files of every attack type, so both models are evaluated on the same images.
+- Consequence to keep in mind: at test time digital_1/2 still carry the fingerprint, but the model never had it available during training, so it cannot have learned it. Transplanting can leave a faint edge at the box border; this is a property of the training images only.
+- Stage 1 field-aware results were looked at before this entry; they do not affect the supervised setup, which was fixed on 2026-11-29 apart from this pre-registered switch.
