@@ -203,3 +203,31 @@ Control (unaltered fields only, forged against genuine): 0.496 [0.468, 0.525] on
 - **The model must be fitted on images from the same capture conditions it is used on.** On FantasyID, where the memory bank was built from genuine captures of the same devices, the same method reaches 0.71-0.97 on new attacks. For the product, the reference set per document type has to consist of genuine phone captures, not templates.
 - **Report as a negative result with its cause**, not as a failure of the experiment: it fixes the product requirement above. A follow-up that fits the model on genuine frames of the training documents is possible, but then genuine (MIDV-2020) and forged (CVC) captures differ in pipeline, so it would need the same unaltered-field control and a new pre-registered rule.
 - Bootstrap: replicates that draw no forged group are now skipped (`group_bootstrap_auroc`), as in `paired_bootstrap`; this only affected the Crop & Replace interval here (7 forged groups). Earlier results are unchanged because no earlier replicate lacked a class.
+
+## E4c: the model fitted on genuine smartphone frames (2026-11-30)
+
+Design in `docs/decisions.md` (2026-11-30), written before scoring. Memory bank and field statistics per document type from 1,402 genuine frames of the 701 training videos (two per video, statistics leave-one-video-out); threshold 3.67 at BPCER 5% on 202 frames of the 101 validation videos. Same 1,980 genuine and 309 forged test frames as E4. Produced by `python -m src.experiments.sidtd_clips_e4c`; numbers in `results/sidtd_clips_e4c/metrics.json`.
+
+### E4c-a: genuine documents filmed with a phone
+
+| Reference set | BPCER per frame [95% CI] | BPCER per video, median score [95% CI] | Median genuine score |
+| --- | --- | --- | --- |
+| Templates (E4) | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 30.4 |
+| Phone frames (E4c) | 0.048 [0.031, 0.067] | 0.025 [0.005, 0.051] | 0.75 |
+
+Per document type (per frame): alb_id 0.040, aze_passport 0.015, esp_id 0.010, est_id 0.045, fin_id 0.140, grc_passport 0.095, lva_passport 0.058, rus_internalpassport 0.045, srb_passport 0.005, svk_id 0.026.
+
+### E4c-b: forged against genuine frames
+
+| Forgeries | AUROC [95% CI] | APCER | Field hit rate | Forged frames / videos |
+| --- | --- | --- | --- | --- |
+| All | 0.869 [0.829, 0.905] | 0.715 | 0.139 | 309 / 31 |
+| Inpainting | 0.871 [0.823, 0.912] | 0.724 | 0.151 | 239 / 24 |
+| Crop & Replace | 0.866 [0.824, 0.908] | 0.686 | 0.100 | 70 / 7 |
+
+Control (unaltered fields only): 0.863 [0.828, 0.893]. By the pre-registered rule the E4c-b AUROC is dominated by the capture difference between MIDV-2020 (genuine) and CVC (forged) videos and is not a forgery-detection result.
+
+### Observations
+- **With a reference set captured like the test images, genuine phone captures pass.** BPCER drops from 100% to 4.8% per frame (2.5% per video), matching the 5% target set on validation frames; the threshold transfers from validation to test videos. Two types are above target (fin_id 14%, grc_passport 9.5%), with 20-21 test videos each.
+- **E4c-b confirms the SIDTD video confound.** Fields that were never altered separate forged from genuine frames as well as the whole document does (0.863 against 0.869), and the top field is rarely the altered one (14%). The forged videos are recognised as coming from another capture pipeline, not by their forgery. SIDTD's video data therefore cannot measure forgery detection under phone capture; FantasyID, where genuine and attack images come from the same captures, is the valid test of that.
+- **Product requirement, now measured:** the reference set per document type must be genuine phone captures. With about 140 frames from 70 documents, false rejections stay near the 5% target.
