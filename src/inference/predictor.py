@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,14 @@ from src.models.field_patchcore import field_scores, nn_maps
 from src.models.patchcore import PatchFeatures
 
 ROOT = Path(__file__).resolve().parents[2]
-ARTIFACT_DIR = ROOT / "results" / "artifacts" / "field_patchcore"
+# Phone-fitted artifacts (E4c) are used when they exist: a template-fitted model rejects every genuine
+# phone capture (E4). FORGERY_ARTIFACTS=templates selects the template-fitted ones.
+ARTIFACT_DIRS = {"phone": ROOT / "results" / "artifacts" / "field_patchcore_phone",
+                 "templates": ROOT / "results" / "artifacts" / "field_patchcore"}
+_choice = os.environ.get("FORGERY_ARTIFACTS")
+if _choice is None:
+    _choice = "phone" if any(ARTIFACT_DIRS["phone"].glob("*.pt")) else "templates"
+ARTIFACT_DIR = ARTIFACT_DIRS[_choice]
 
 
 def jpeg_q75(image: Image.Image) -> Image.Image:
