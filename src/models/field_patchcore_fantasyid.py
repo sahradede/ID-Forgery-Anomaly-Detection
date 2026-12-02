@@ -9,6 +9,10 @@ score = maximum field z-score). Only what FantasyID requires differs:
 - field boxes come from the per-image annotations, normalized by image size;
 - the threshold is set on the leave-one-card-out training scores (BPCER 5%), not on test data.
 No setting is chosen from these test results.
+The leave-one-card-out training scores are also saved (per_template/<template>_train.csv), with the
+fold of the model they belong to; the hybrid model (src/models/hybrid_fantasyid.py) uses them.
+For the ablation against plain PatchCore, the largest patch distance in the whole image (same memory
+bank, no fields) is saved as plain_score, with its own leave-one-card-out threshold.
 """
 from __future__ import annotations
 
@@ -44,11 +48,12 @@ def extract_half(model, rows: pd.DataFrame, root: Path, device, batch_size: int,
     return features
 
 
-def run_template(model, rows: pd.DataFrame, root: Path, device, args) -> pd.DataFrame:
+def run_template(model, rows: pd.DataFrame, root: Path, device, args) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Test scores and leave-one-card-out training scores of every fold model of one template."""
     rows = rows.reset_index(drop=True)
     features = extract_half(model, rows, root, device, args.batch_size, args.workers)
     _, c, h, w = features.shape
-    out = []
+    out, train_out = [], []
     for fold in range(N_FOLDS):
         train = rows[(rows["label"] == 0) & (rows["fold"] >= 0) & (rows["fold"] != fold)]
         test = rows[rows["eval_fold"] == fold]
@@ -62,19 +67,29 @@ def run_template(model, rows: pd.DataFrame, root: Path, device, args) -> pd.Data
 
         boxes = to_map_boxes(union_layout(train["image_path"]), (1, 1), (h, w))
         fields = list(boxes)
-        train_fs = field_scores(nn_maps(train_feat, memory, owner, owners), boxes)
+        train_maps = nn_maps(train_feat, memory, owner, owners)
+        train_fs = field_scores(train_maps, boxes)
         mu, sd = train_fs.mean(axis=0), train_fs.std(axis=0) + 1e-8
-        threshold = threshold_for_bpcer(((train_fs - mu) / sd).max(axis=1), bpcer=0.05)
+        train_scores = ((train_fs - mu) / sd).max(axis=1)
+        threshold = threshold_for_bpcer(train_scores, bpcer=0.05)
+        train_part = train[["image_path", "card_id", "template", "device", "fold"]].copy()
+        train_part["model_fold"], train_part["score"] = fold, train_scores
+        train_part["plain_score"] = train_maps.amax(dim=(1, 2)).numpy()
+        train_out.append(train_part)
 
-        z = (field_scores(nn_maps(features[test.index].float(), memory), boxes) - mu) / sd
+        test_maps = nn_maps(features[test.index].float(), memory)
+        z = (field_scores(test_maps, boxes) - mu) / sd
         part = test[["image_path", "card_id", "template", "attack", "device", "label", "fold", "eval_fold"]].copy()
         part["score"] = z.max(axis=1)
         part["threshold"] = threshold
+        # ablation: plain PatchCore on the same memory bank (largest patch distance in the whole image)
+        part["plain_score"] = test_maps.amax(dim=(1, 2)).numpy()
+        part["plain_threshold"] = threshold_for_bpcer(train_part["plain_score"], bpcer=0.05)
         part["top_field"] = [fields[k] for k in z.argmax(axis=1)]
         part["altered_fields"] = [";".join(sorted(read_regions(p)[1])) for p in test["image_path"]]
         out.append(part)
         del memory, owner
-    return pd.concat(out, ignore_index=True)
+    return pd.concat(out, ignore_index=True), pd.concat(train_out, ignore_index=True)
 
 
 def summarize(scores: pd.DataFrame) -> dict:
@@ -120,12 +135,15 @@ def main() -> None:
     parts = []
     for template in templates:
         part_path = out_dir / "per_template" / f"{template}.csv"
-        if part_path.exists():
+        train_path = out_dir / "per_template" / f"{template}_train.csv"
+        if part_path.exists() and train_path.exists():
             part = pd.read_csv(part_path, keep_default_na=False)
         else:
-            part = run_template(model, index[index["template"] == template], FANTASY_JPEG_DIRS[args.jpeg], device, args)
+            part, train_part = run_template(model, index[index["template"] == template],
+                                            FANTASY_JPEG_DIRS[args.jpeg], device, args)
             part_path.parent.mkdir(exist_ok=True)
             part.to_csv(part_path, index=False)
+            train_part.to_csv(train_path, index=False)
         print(f"{template}: {len(part)} test images, AUROC (all attacks) {auroc(part['label'], part['score']):.3f}")
         parts.append(part)
 
