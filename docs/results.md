@@ -231,3 +231,19 @@ Control (unaltered fields only): 0.863 [0.828, 0.893]. By the pre-registered rul
 - **With a reference set captured like the test images, genuine phone captures pass.** BPCER drops from 100% to 4.8% per frame (2.5% per video), matching the 5% target set on validation frames; the threshold transfers from validation to test videos. Two types are above target (fin_id 14%, grc_passport 9.5%), with 20-21 test videos each.
 - **E4c-b confirms the SIDTD video confound.** Fields that were never altered separate forged from genuine frames as well as the whole document does (0.863 against 0.869), and the top field is rarely the altered one (14%). The forged videos are recognised as coming from another capture pipeline, not by their forgery. SIDTD's video data therefore cannot measure forgery detection under phone capture; FantasyID, where genuine and attack images come from the same captures, is the valid test of that.
 - **Product requirement, now measured:** the reference set per document type must be genuine phone captures. With about 140 frames from 70 documents, false rejections stay near the 5% target.
+
+## FantasyID: supervised baseline with three seeds (2026-12-02)
+
+Seeds 43 and 44 trained with the same settings as seed 42 (`scripts/run_fantasyid_seeds.sh`); summaries in `results/fantasyid/summary_equal_transplanted_s{42,43,44}.json`. Field-aware PatchCore has no training randomness, so its values are the same for all seeds.
+
+| Attack | Category (supervised model) | Field-aware AUROC | Supervised AUROC, seeds 42 / 43 / 44 | Supervised mean ± SD | Difference [95% CI], seeds 42 / 43 / 44 |
+| --- | --- | --- | --- | --- | --- |
+| digital_1 | seen | 0.724 | 0.996 / 0.998 / 0.996 | 0.997 ± 0.001 | −0.272 [−0.299, −0.244] / −0.275 [−0.301, −0.247] / −0.272 [−0.298, −0.244] |
+| digital_2 | seen | 0.775 | 0.993 / 0.995 / 0.992 | 0.994 ± 0.002 | −0.219 [−0.244, −0.192] / −0.221 [−0.246, −0.194] / −0.217 [−0.243, −0.191] |
+| digital_3 | unseen | 0.713 | 0.499 / 0.490 / 0.509 | 0.499 ± 0.010 | +0.214 [+0.184, +0.246] / +0.224 [+0.193, +0.258] / +0.204 [+0.173, +0.236] |
+| facedancer | face swap of a seen kind, unseen design | 0.461 | 0.889 / 0.878 / 0.836 | 0.868 ± 0.028 | −0.428 [−0.480, −0.374] / −0.416 [−0.471, −0.364] / −0.374 [−0.430, −0.321] |
+| textdiffuser | unseen | 0.965 | 0.516 / 0.516 / 0.497 | 0.510 ± 0.011 | +0.449 [+0.406, +0.486] / +0.449 [+0.413, +0.484] / +0.468 [+0.429, +0.502] |
+
+- **H1 and H2 hold for every seed.** On both unseen attacks all three differences are positive with intervals excluding zero; on the seen attacks all three are negative with intervals excluding zero. Unlike SIDTD, the FantasyID result does not depend on the seed: the supervised model's AUROC on unseen attacks varies by at most 0.02 between seeds.
+- Facedancer varies most between seeds (0.836-0.889) and between folds (per-fold SD up to 0.12); the conclusion (supervised better) is the same for all seeds.
+- Note on the run: both nights the script stopped after the last fold of a seed, before its summary, with no error in the log; the summaries were computed afterwards from the saved scores with the same script (`src.evaluation.summarize_fantasyid`).
