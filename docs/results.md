@@ -247,3 +247,33 @@ Seeds 43 and 44 trained with the same settings as seed 42 (`scripts/run_fantasyi
 - **H1 and H2 hold for every seed.** On both unseen attacks all three differences are positive with intervals excluding zero; on the seen attacks all three are negative with intervals excluding zero. Unlike SIDTD, the FantasyID result does not depend on the seed: the supervised model's AUROC on unseen attacks varies by at most 0.02 between seeds.
 - Facedancer varies most between seeds (0.836-0.889) and between folds (per-fold SD up to 0.12); the conclusion (supervised better) is the same for all seeds.
 - Note on the run: both nights the script stopped after the last fold of a seed, before its summary, with no error in the log; the summaries were computed afterwards from the saved scores with the same script (`src.evaluation.summarize_fantasyid`).
+
+## E6: per template and the Turkish template (2026-12-02)
+
+No new model: the out-of-fold FantasyID scores above, split by card template (`python -m src.evaluation.fantasyid_per_template`; `results/fantasyid/per_template.csv`, `results/fantasyid/turkiye.json`). Each template has 14-41 genuine cards, so per-template values are descriptive and their intervals are wide.
+
+### Turkish template (25 genuine cards, 75 genuine captures)
+
+| Attack | Altered fields | Field-aware AUROC [95% CI] | Supervised AUROC, seeds 42 / 43 / 44 | Difference [95% CI], seed 42 | APCER / BPCER (field-aware, fold thresholds) | Field hit rate |
+| --- | --- | --- | --- | --- | --- | --- |
+| digital_1 (seen) | name, dates, face | 0.674 [0.604, 0.764] | 0.996 / 1.000 / 0.997 | −0.322 [−0.392, −0.234] | 0.907 / 0.040 | 0.87 |
+| digital_2 (seen) | name, dates, face | 0.649 [0.590, 0.723] | 0.998 / 1.000 / 0.996 | −0.350 [−0.408, −0.275] | 0.920 / 0.040 | 0.84 |
+| digital_3 (unseen) | name, dates | 0.669 [0.608, 0.741] | 0.460 / 0.445 / 0.429 | +0.209 [+0.124, +0.317] | 0.765 / 0.040 | 0.63 |
+
+Seeds 43 and 44 give the same picture (digital_3: +0.224 [+0.134, +0.332] and +0.240 [+0.140, +0.350]).
+
+### All templates
+
+| Attack | Field-aware AUROC, min / median / max over templates | Supervised AUROC (mean of 3 seeds), min / median / max |
+| --- | --- | --- |
+| digital_1 | 0.606 / 0.675 / 0.956 | 0.981 / 0.999 / 1.000 |
+| digital_2 | 0.619 / 0.781 / 0.943 | 0.970 / 0.998 / 1.000 |
+| digital_3 | 0.592 / 0.674 / 0.999 | 0.440 / 0.508 / 0.524 |
+| facedancer | 0.458 / 0.464 / 0.467 | 0.768 / 0.890 / 0.940 |
+| textdiffuser | 0.911 / 0.975 / 1.000 | 0.489 / 0.497 / 0.545 |
+
+### Observations
+- **The Turkish template behaves like the others.** Its AUROCs are close to the median of the ten templates. The pattern holds: on the unseen attack (digital_3) the field-aware model is ahead for every seed, with intervals above zero even with 25 cards; on the seen attacks the supervised model is ahead.
+- **The pattern holds on every template, not only on average.** On digital_3 the field-aware model is ahead on all ten templates (lowest 0.592 against the supervised model's highest 0.524), on textdiffuser on all three. On digital_1/2 the supervised model is ahead on all ten, on facedancer on all three.
+- **At the operating threshold most forgeries pass.** On the Turkish template BPCER stays at 4% but APCER is 77-92%: the field-aware model ranks forgeries higher (AUROC 0.65-0.67), yet the separation is too small for a 5% BPCER threshold to catch most of them. The model is a screening signal with field localisation, not a stand-alone decision; this is part of the case for the hybrid model.
+- Template difficulty differs a lot for the field-aware model (portugal digital_3 0.999, arabic 0.592), so averages over templates hide large differences between card designs.
