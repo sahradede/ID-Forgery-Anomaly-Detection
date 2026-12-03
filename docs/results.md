@@ -277,3 +277,47 @@ Seeds 43 and 44 give the same picture (digital_3: +0.224 [+0.134, +0.332] and +0
 - **The pattern holds on every template, not only on average.** On digital_3 the field-aware model is ahead on all ten templates (lowest 0.592 against the supervised model's highest 0.524), on textdiffuser on all three. On digital_1/2 the supervised model is ahead on all ten, on facedancer on all three.
 - **At the operating threshold most forgeries pass.** On the Turkish template BPCER stays at 4% but APCER is 77-92%: the field-aware model ranks forgeries higher (AUROC 0.65-0.67), yet the separation is too small for a 5% BPCER threshold to catch most of them. The model is a screening signal with field localisation, not a stand-alone decision; this is part of the case for the hybrid model.
 - Template difficulty differs a lot for the field-aware model (portugal digital_3 0.999, arabic 0.592), so averages over templates hide large differences between card designs.
+
+## Hybrid model on FantasyID (2026-12-02)
+
+Design and hypothesis H3 in `docs/decisions.md` (2026-12-02), written before scoring. Hybrid score = the larger of the two models' scores, each standardized against genuine documents only; no weights fitted, no attack used; threshold at BPCER 5% on the validation-fold genuine captures. The field-aware rerun (`equal_loo`) reproduces the earlier scores exactly (largest difference 0.0 over 3,284 images). Produced by `bash scripts/run_hybrid_padim.sh`; numbers in `results/fantasyid/hybrid/metrics.json`.
+
+| Attack | Seed | AUROC field-aware / supervised / hybrid | APCER at the thresholds: field-aware / supervised / hybrid | BPCER hybrid | Hybrid − field-aware [95% CI] | Hybrid − supervised [95% CI] |
+| --- | --- | --- | --- | --- | --- | --- |
+| digital_1 (seen) | 42 | 0.724 / 0.996 / 0.977 | 0.706 / 0.003 / 0.008 | 0.122 | +0.253 [+0.228, +0.278] | −0.019 [−0.033, −0.008] |
+| digital_2 (seen) | 42 | 0.775 / 0.993 / 0.980 | 0.556 / 0.014 / 0.014 | 0.122 | +0.205 [+0.182, +0.229] | −0.014 [−0.025, −0.003] |
+| digital_3 (unseen) | 42 | 0.713 / 0.499 / 0.670 | 0.637 / 0.927 / 0.665 | 0.122 | −0.044 [−0.058, −0.031] | +0.171 [+0.143, +0.202] |
+| facedancer | 42 | 0.461 / 0.889 / 0.771 | 0.980 / 0.687 / 0.727 | 0.053 | +0.310 [+0.254, +0.368] | −0.119 [−0.163, −0.078] |
+| textdiffuser (unseen) | 42 | 0.965 / 0.516 / 0.956 | 0.168 / 1.000 / 0.201 | 0.053 | −0.009 [−0.016, −0.003] | +0.440 [+0.394, +0.479] |
+
+Seeds 43 and 44 (hybrid AUROC; hybrid − weaker single model): digital_1 0.972 / 0.979 (+0.248, +0.255 over field-aware); digital_2 0.976 / 0.982 (+0.201, +0.207); digital_3 0.663 / 0.661 (+0.173, +0.151 over supervised); facedancer 0.782 / 0.758 (+0.321, +0.296 over field-aware); textdiffuser 0.959 / 0.958 (+0.443, +0.461 over supervised). All intervals exclude zero; full table in `results/logs/fantasyid_hybrid.md`.
+
+- **H3 is supported for all seeds.** On every attack type the hybrid is significantly better than the weaker single model, and on the unseen attacks its APCER is far below the supervised model's (digital_3 0.66 against 0.91-0.93; textdiffuser 0.18-0.21 against 0.99-1.00).
+- **The price:** the hybrid is slightly but significantly below the better single model on every attack (−0.01 to −0.05), and more on facedancer (−0.08 to −0.12), where the field-aware model adds only noise. Taking the larger of two standardized scores lets the weaker model's false alarms through.
+- **BPCER on the test folds is 12-13% on the ten templates with digital attacks** (target 5%), as for field-aware PatchCore alone (11.7%): the threshold from validation genuine captures does not carry over fully to new cards. On the three templates of facedancer and textdiffuser it holds (4-5%).
+- The hybrid is the only model without a blind spot among the five attack types: its lowest AUROC is 0.66 (digital_3), against 0.46 for field-aware PatchCore and 0.49 for the supervised model.
+
+## One-class baselines without fields: plain PatchCore and PaDiM (2026-12-02)
+
+Design in `docs/decisions.md` (2026-12-02). `python -m src.evaluation.fantasyid_ablation` (FantasyID) and `python -m src.models.padim` (both datasets); numbers in `results/fantasyid/ablation.json` and `results/padim/*/metrics.json`.
+
+### FantasyID (field-aware design frozen before FantasyID: a clean ablation)
+
+| Attack | Field-aware PatchCore | Plain PatchCore | PaDiM | Field-aware − plain [95% CI] | Field-aware − PaDiM [95% CI] |
+| --- | --- | --- | --- | --- | --- |
+| digital_1 | 0.724 [0.697, 0.751] | 0.578 [0.562, 0.596] | 0.574 [0.556, 0.594] | +0.146 [+0.119, +0.174] | +0.150 [+0.120, +0.180] |
+| digital_2 | 0.775 [0.750, 0.802] | 0.589 [0.572, 0.610] | 0.582 [0.563, 0.603] | +0.186 [+0.158, +0.214] | +0.193 [+0.164, +0.222] |
+| digital_3 | 0.713 [0.686, 0.741] | 0.573 [0.554, 0.594] | 0.561 [0.544, 0.579] | +0.140 [+0.113, +0.167] | +0.153 [+0.128, +0.178] |
+| facedancer | 0.461 [0.427, 0.495] | 0.496 [0.464, 0.528] | 0.494 [0.462, 0.525] | −0.034 [−0.073, +0.003] | −0.033 [−0.078, +0.009] |
+| textdiffuser | 0.965 [0.947, 0.980] | 0.494 [0.461, 0.525] | 0.566 [0.525, 0.609] | +0.472 [+0.434, +0.507] | +0.399 [+0.356, +0.442] |
+
+### SIDTD (field-aware design developed on SIDTD: comparison favours it)
+
+| Model | Inpainting AUROC [95% CI] | Crop & Replace AUROC [95% CI] |
+| --- | --- | --- |
+| Field-aware PatchCore | 0.851 | 0.737 |
+| PaDiM | 0.547 [0.505, 0.594] | 0.445 [0.343, 0.543] |
+
+- **The field-wise scoring is what makes the one-class approach work.** With the same memory bank, plain PatchCore loses 0.14-0.47 AUROC on every text attack; PaDiM, a second standard method, is equally weak (0.56-0.58 on FantasyID, 0.45-0.55 on SIDTD). All differences on text attacks have intervals far from zero.
+- On face swaps all three one-class models are at chance (0.46-0.50); field-wise scoring neither helps nor hurts there (intervals include zero).
+- Standard one-class methods score an image by its most unusual patch, which on ID documents is almost always a field that varies between genuine documents (photo, signature); this is the reason given in `src/models/field_patchcore.py`, now measured on a dataset the design was not developed on.
