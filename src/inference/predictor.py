@@ -114,6 +114,8 @@ def render_overlay(image: Image.Image, result: dict, width: int = 768) -> Image.
 
 
 if __name__ == "__main__":
+    # Smoke check on held-out esp_id images: phone frames of test videos for the phone-fitted
+    # artifact (one frame per video), test templates for the template-fitted one.
     import time
 
     import pandas as pd
@@ -121,11 +123,24 @@ if __name__ == "__main__":
     from src.data.datasets import SIDTD_EQ_DIR, sidtd_rows
 
     predictor = FieldPatchCorePredictor()
-    rows = sidtd_rows("test", doc_types=["esp_id"])
-    sample = pd.concat([rows[rows["label"] == 0].head(3), rows[rows["label"] == 1].head(4)])
-    for _, r in sample.iterrows():
+    if ARTIFACT_DIR == ARTIFACT_DIRS["phone"]:
+        frames = pd.read_csv(ROOT / "splits" / "sidtd_clips_test.csv")
+        sample = frames[(frames["doc_type"] == "esp_id") & (frames["label"] == 0)].groupby("video").head(1)
+        paths = [ROOT / "data" / "sidtd_clips" / "files" / n for n in sample["name"]]
+        labels, fields = sample["label"].tolist(), sample["field"].tolist()
+    else:
+        rows = sidtd_rows("test", doc_types=["esp_id"])
+        rows = pd.concat([rows[rows["label"] == 0].head(3), rows[rows["label"] == 1].head(4)])
+        paths = [SIDTD_EQ_DIR / p for p in rows["image_path"]]
+        labels, fields = rows["label"].tolist(), rows["field"].tolist()
+    print(f"artifacts: {ARTIFACT_DIR.relative_to(ROOT)}")
+    flagged, times = 0, []
+    for path, label, field in zip(paths, labels, fields):
         start = time.perf_counter()
-        out = predictor.predict(Image.open(SIDTD_EQ_DIR / r["image_path"]), "esp_id")
-        print(f"label {r['label']} | true field {r['field']:<15} | score {out['score']:6.2f} "
+        out = predictor.predict(Image.open(path), "esp_id")
+        times.append(time.perf_counter() - start)
+        flagged += int(out["suspicious"])
+        print(f"label {label} | true field {field:<15} | score {out['score']:6.2f} "
               f"(threshold {out['threshold']:.2f}) | suspicious {str(out['suspicious']):<5} | "
-              f"top field {out['top_field']:<15} | {time.perf_counter() - start:.2f} s")
+              f"top field {out['top_field']:<15} | {times[-1]:.2f} s")
+    print(f"{flagged} of {len(paths)} flagged | median time {sorted(times)[len(times) // 2]:.2f} s")
