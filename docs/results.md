@@ -338,3 +338,21 @@ An independent review found that the text above described the FantasyID field hi
 | textdiffuser | 149 | 0.940 (140) | 0.832 | 0.799 (119) | 0.960 |
 
 "Field hit rate" elsewhere in this file (SIDTD, E4, E4c, E6) also counts all forged images.
+
+## Results at the operating threshold (2026-12-15)
+
+`python -m src.evaluation.operating_points` (saved scores, no model run; `results/operating_points.csv`). Each model at the threshold it was evaluated with (BPCER 5% on validation or training-LOO genuine documents). Supervised and hybrid: seed 42; seeds 43 and 44 are in the CSV and give the same picture.
+
+| Dataset | Attack | Model | ROC-AUC | PR-AUC | EER | Forged caught | Genuine rejected | F1 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SIDTD | Inpainting | Field-aware | 0.851 | 0.880 | 0.243 | 111 / 214 | 11 / 198 | 0.661 |
+| SIDTD | Crop & Replace | Field-aware | 0.737 | 0.357 | 0.280 | 5 / 30 | 11 / 198 | 0.217 |
+| FantasyID | digital_1 (seen) | Field-aware / supervised / hybrid | 0.724 / 0.996 / 0.977 | 0.686 / 0.996 / 0.962 | 0.337 / 0.029 / 0.070 | 186 / 631 / 628 of 633 | 74 / 44 / 77 of 633 | 0.417 / 0.965 / 0.939 |
+| FantasyID | digital_2 (seen) | Field-aware / supervised / hybrid | 0.775 / 0.993 / 0.980 | 0.767 / 0.995 / 0.971 | 0.286 / 0.032 / 0.052 | 281 / 624 / 624 of 633 | 74 / 44 / 77 of 633 | 0.569 / 0.959 / 0.936 |
+| FantasyID | digital_3 (unseen) | Field-aware / supervised / hybrid | 0.713 / 0.499 / 0.670 | 0.747 / 0.554 / 0.721 | 0.339 / 0.505 / 0.380 | 285 / 57 / 263 of 786 | 74 / 44 / 77 of 633 | 0.498 / 0.129 / 0.467 |
+| FantasyID | facedancer | Field-aware / supervised / hybrid | 0.461 / 0.889 / 0.771 | 0.309 / 0.860 / 0.630 | 0.530 / 0.205 / 0.273 | 3 / 47 / 41 of 150 | 25 / 0 / 16 of 300 | 0.034 / 0.477 / 0.396 |
+| FantasyID | textdiffuser (unseen) | Field-aware / supervised / hybrid | 0.965 / 0.516 / 0.956 | 0.941 / 0.356 / 0.934 | 0.107 / 0.492 / 0.114 | 124 / 0 / 119 of 149 | 25 / 0 / 16 of 300 | 0.832 / 0.000 / 0.838 |
+
+- On the unseen attacks the counts make the AUROC difference concrete: of 149 textdiffuser forgeries the supervised model catches none (all seeds: 0-1), the field-aware model 124 and the hybrid 118-122; of 786 digital_3 forgeries 57-69 against 285 and 263-265.
+- The genuine rejections on the ten digital-attack templates (74 of 633 for field-aware PatchCore, 11.7%; 77-83 for the hybrid) are above the 5% target, as reported before: the threshold should be set on genuine cards that did not build the memory bank (planned, see `docs/decisions.md`).
+- Crop & Replace on SIDTD: PR-AUC 0.357 and 5 of 30 caught show that the 0.737 AUROC does not translate into useful detection at this threshold.

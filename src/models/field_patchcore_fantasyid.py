@@ -13,6 +13,8 @@ The leave-one-card-out training scores are also saved (per_template/<template>_t
 fold of the model they belong to; the hybrid model (src/models/hybrid_fantasyid.py) uses them.
 For the ablation against plain PatchCore, the largest patch distance in the whole image (same memory
 bank, no fields) is saved as plain_score, with its own leave-one-card-out threshold.
+--size H W changes the input resolution (default 256 384, the frozen setting); the resolution
+experiment of 2026-12-15 (docs/decisions.md) runs 384 576 with --name equal_384x576.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
-from src.data.datasets import FANTASY_JPEG_DIRS, IDDocumentDataset
+from src.data.datasets import DEFAULT_SIZE, FANTASY_JPEG_DIRS, IDDocumentDataset, default_transform
 from src.data.fantasyid_protocol import ATTACK_GROUPS, N_FOLDS, fantasyid_eval_index, read_regions, union_layout
 from src.evaluation.metrics import auroc, pad_metrics, threshold_for_bpcer
 from src.models.field_patchcore import field_scores, nn_maps, to_map_boxes
@@ -35,9 +37,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @torch.no_grad()
-def extract_half(model, rows: pd.DataFrame, root: Path, device, batch_size: int, workers: int) -> torch.Tensor:
+def extract_half(model, rows: pd.DataFrame, root: Path, device, batch_size: int, workers: int,
+                 size: tuple[int, int] = DEFAULT_SIZE) -> torch.Tensor:
     """Feature maps of all rows, stored on the CPU in float16: (N, C, h, w)."""
-    loader = DataLoader(IDDocumentDataset(rows, root), batch_size=batch_size, num_workers=workers)
+    loader = DataLoader(IDDocumentDataset(rows, root, default_transform(size)), batch_size=batch_size,
+                        num_workers=workers)
     features, start = None, 0
     for batch in loader:  # filled in place: concatenating a list would need twice the memory
         f = model(batch["image"].to(device)).half().cpu()
@@ -51,7 +55,7 @@ def extract_half(model, rows: pd.DataFrame, root: Path, device, batch_size: int,
 def run_template(model, rows: pd.DataFrame, root: Path, device, args) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Test scores and leave-one-card-out training scores of every fold model of one template."""
     rows = rows.reset_index(drop=True)
-    features = extract_half(model, rows, root, device, args.batch_size, args.workers)
+    features = extract_half(model, rows, root, device, args.batch_size, args.workers, tuple(args.size))
     _, c, h, w = features.shape
     out, train_out = [], []
     for fold in range(N_FOLDS):
@@ -123,6 +127,8 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--name", default=None, help="results subfolder (default: the jpeg setting)")
+    parser.add_argument("--size", type=int, nargs=2, default=list(DEFAULT_SIZE), metavar=("H", "W"),
+                        help="input height and width (default: the frozen 256 384)")
     args = parser.parse_args()
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
