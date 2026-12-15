@@ -28,7 +28,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from src.data.datasets import FANTASY_JPEG_DIRS, IDDocumentDataset, default_transform
 from src.data.fantasyid_protocol import (N_FOLDS, SEEN_BY_SUPERVISED, fantasyid_eval_index, paste_altered_fields,
-                                         with_genuine_pair)
+                                         same_size_as_genuine, with_genuine_pair)
 from src.evaluation.metrics import auroc
 from src.models.baseline import build_model, predict, train_transform
 
@@ -65,10 +65,7 @@ def training_dataset(rows: pd.DataFrame, index: pd.DataFrame, root: Path, transf
     if mode == "original":
         return IDDocumentDataset(rows, root, transform)
     rows = with_genuine_pair(rows, index)
-    # attacks without a genuine capture of the same size are dropped (in FantasyID: the three
-    # digital_2 images of chinese-001_03, which are a few pixels larger or smaller than their capture)
-    usable = [label == 0 or (isinstance(g, str) and Image.open(root / p).size == Image.open(root / g).size)
-              for label, p, g in zip(rows["label"], rows["image_path"], rows["genuine_path"])]
+    usable = same_size_as_genuine(rows, root)  # drops the three size-mismatched digital_2 attacks
     dropped = len(rows) - sum(usable)
     if dropped:
         print(f"{dropped} attacks without a same-size genuine capture left out")

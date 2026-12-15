@@ -13,6 +13,5 @@ for seed in 43 44; do
     2>&1 | tee -a "results/logs/fantasyid_baseline_equal_s$seed.log"
   python -m src.evaluation.summarize_fantasyid --jpeg equal --train-attacks transplanted --seed "$seed" \
     | tee "results/logs/fantasyid_summary_equal_s$seed.md"
-  cp results/fantasyid/summary_equal_transplanted.json "results/fantasyid/summary_equal_transplanted_s$seed.json"
 done
 echo "== Done"

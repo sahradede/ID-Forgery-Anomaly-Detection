@@ -128,3 +128,13 @@ def with_genuine_pair(rows: pd.DataFrame, index: pd.DataFrame) -> pd.DataFrame:
     paths = [genuine.get((c, d)) if label == 1 else None
              for c, d, label in zip(rows["card_id"], rows["device"], rows["label"])]
     return rows.assign(genuine_path=paths)
+
+
+def same_size_as_genuine(rows: pd.DataFrame, root: Path) -> list[bool]:
+    """True for genuine rows and for attacks whose genuine_path exists and has the attack's image size.
+
+    In FantasyID three digital_2 attacks (card chinese-001_03, all three devices) are a few pixels
+    larger or smaller than their genuine capture; their fields cannot be copied between the two.
+    """
+    return [label == 0 or (isinstance(g, str) and Image.open(root / p).size == Image.open(root / g).size)
+            for label, p, g in zip(rows["label"], rows["image_path"], rows["genuine_path"])]

@@ -132,7 +132,7 @@ The interval excludes 0.5: the global fingerprint is weak but learnable. By the 
 
 ### Field-aware PatchCore (no forgeries used)
 
-Pooled out-of-fold AUROC, per-fold mean ± standard deviation, error rates at the threshold set to BPCER 5% on the training scores (leave-one-card-out), and the share of detected attacks whose top field is an altered field. Genuine: captures of the templates the attack occurs in.
+Pooled out-of-fold AUROC, per-fold mean ± standard deviation, error rates at the threshold set to BPCER 5% on the training scores (leave-one-card-out), and the share of all forged images (detected or not) whose top field is an altered field. Genuine: captures of the templates the attack occurs in.
 
 | Attack | FantasyID category | AUROC (equal JPEG) | Per fold | APCER | BPCER | Field hit rate | AUROC (original files) | Genuine / forged |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -146,7 +146,7 @@ Pooled out-of-fold AUROC, per-fold mean ± standard deviation, error rates at th
 
 ### Observations
 - **No JPEG shortcut in the one-class model:** results on the original files and on the equalized copy differ by at most 0.003 AUROC. As on SIDTD, a model fitted only on genuine captures cannot exploit a compression difference between classes.
-- **Text edits are found, face swaps are not.** Text replacement (textdiffuser 0.965, digital_1/2 0.72-0.78) is detected, and in most detected cases the top field is the edited one (0.83-0.94). Face swaps (facedancer) are not detected at all: AUROC 0.46 is at chance level, and the photo field rarely has the highest score (0.28). A likely reason is that a swapped face is still a natural, well-aligned face, so the features of the photo field stay close to those of genuine photos; this was not tested. This is a limitation of the method, not of the protocol, and is reported as such.
+- **Text edits are found, face swaps are not.** Text replacement (textdiffuser 0.965, digital_1/2 0.72-0.78) is detected, and for most forged images the top field is an edited one (0.83-0.94, counted over all forged images, not only detected ones; see the correction of 2026-12-15). Face swaps (facedancer) are not detected at all: AUROC 0.46 is at chance level, and the photo field rarely has the highest score (0.28). A likely reason is that a swapped face is still a natural, well-aligned face, so the features of the photo field stay close to those of genuine photos; this was not tested. This is a limitation of the method, not of the protocol, and is reported as such.
 - **digital_3** (0.713) is detected about as well as digital_1/2 but less often at the right field (0.58).
 - **BPCER on the test folds is 8-12%, not the targeted 5%.** The threshold from the leave-one-card-out training scores is too low for new cards. The per-fold standard deviations are small (≤ 0.033), so the AUROC values are stable across folds.
 - The comparison with the supervised baseline (hypotheses H1, H2) follows in stage 2.
@@ -323,3 +323,18 @@ Design in `docs/decisions.md` (2026-12-02). `python -m src.evaluation.fantasyid_
 - **The field-wise scoring is what makes the one-class approach work.** With the same memory bank, plain PatchCore loses 0.14-0.47 AUROC on every text attack; PaDiM, a second standard method, is equally weak (0.56-0.58 on FantasyID, 0.45-0.55 on SIDTD). All differences on text attacks have intervals far from zero.
 - On face swaps all three one-class models are at chance (0.46-0.50); field-wise scoring neither helps nor hurts there (intervals include zero).
 - Standard one-class methods score an image by its most unusual patch, which on ID documents is almost always a field that varies between genuine documents (photo, signature); this is the reason given in `src/models/field_patchcore.py`, now measured on a dataset the design was not developed on.
+
+
+## Correction: what the field hit rate counts (2026-12-15)
+
+An independent review found that the text above described the FantasyID field hit rate as the share of *detected* attacks whose top field is an altered field, while the code counts *all* forged images, detected or not. The numbers in the tables are unchanged; the definition is corrected above. Three different questions, field-aware PatchCore on FantasyID (equal JPEG, fold thresholds):
+
+| Attack | Forged | Top field is an altered field (all forged) | Flagged at the threshold | Flagged and top field altered | Top field altered, among flagged |
+| --- | --- | --- | --- | --- | --- |
+| digital_1 | 633 | 0.833 (527) | 0.294 | 0.261 (165) | 0.887 |
+| digital_2 | 633 | 0.850 (538) | 0.444 | 0.414 (262) | 0.932 |
+| digital_3 | 786 | 0.580 (456) | 0.363 | 0.237 (186) | 0.653 |
+| facedancer | 150 | 0.280 (42) | 0.020 | 0.000 (0) | 0.000 |
+| textdiffuser | 149 | 0.940 (140) | 0.832 | 0.799 (119) | 0.960 |
+
+"Field hit rate" elsewhere in this file (SIDTD, E4, E4c, E6) also counts all forged images.

@@ -28,7 +28,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from src.data.datasets import FANTASY_JPEG_DIRS, default_transform
 from src.data.fantasyid_protocol import (FIELD_MARGIN, N_FOLDS, SEEN_BY_SUPERVISED, fantasyid_eval_index,
-                                         paste_altered_fields)
+                                         paste_altered_fields, same_size_as_genuine)
 from src.evaluation.metrics import auroc
 from src.experiments.jpeg_control import group_bootstrap_auroc
 from src.models.baseline import build_model, predict, train_transform
@@ -36,14 +36,15 @@ from src.models.baseline import build_model, predict, train_transform
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def fingerprint_rows(index: pd.DataFrame, folds: list[int]) -> pd.DataFrame:
-    """Genuine captures (label 0) and digital_1/2 attacks with their genuine path (label 1)."""
+def fingerprint_rows(index: pd.DataFrame, folds: list[int], root: Path) -> pd.DataFrame:
+    """Genuine captures (label 0) and digital_1/2 attacks with a same-size genuine capture (label 1)."""
     rows = index[index["fold"].isin(folds)]
     genuine = rows[rows["label"] == 0]
     attacks = rows[rows["attack"].isin(SEEN_BY_SUPERVISED)]
     pair = genuine.set_index(["card_id", "device"])["image_path"]
     attacks = attacks.assign(genuine_path=[pair.get((c, d)) for c, d in zip(attacks["card_id"], attacks["device"])])
     attacks = attacks[attacks["genuine_path"].notna()]
+    attacks = attacks[same_size_as_genuine(attacks, root)]
     keep = genuine[genuine["card_id"].isin(attacks["card_id"])]
     return pd.concat([keep.assign(genuine_path=None), attacks], ignore_index=True)
 
@@ -72,6 +73,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--templates", nargs="+", default=None, help="default: all (smoke tests only)")
+    parser.add_argument("--name", default="fingerprint_control", help="results folder under results/fantasyid")
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -81,8 +83,8 @@ def main() -> None:
         index = index[index["template"].isin(args.templates)]
     root = FANTASY_JPEG_DIRS["equal"]
     test_fold, val_fold = 0, 1
-    train_rows = fingerprint_rows(index, [f for f in range(N_FOLDS) if f not in (test_fold, val_fold)])
-    val_rows, test_rows = fingerprint_rows(index, [val_fold]), fingerprint_rows(index, [test_fold])
+    train_rows = fingerprint_rows(index, [f for f in range(N_FOLDS) if f not in (test_fold, val_fold)], root)
+    val_rows, test_rows = fingerprint_rows(index, [val_fold], root), fingerprint_rows(index, [test_fold], root)
 
     loader_args = {"batch_size": args.batch_size, "num_workers": args.workers}
     train_loader = DataLoader(FingerprintDataset(train_rows, root, train_transform()), shuffle=True, **loader_args)
@@ -93,7 +95,7 @@ def main() -> None:
     model = build_model().to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     criterion = nn.BCEWithLogitsLoss()
-    out_dir = ROOT / "results" / "fantasyid" / "fingerprint_control"
+    out_dir = ROOT / "results" / "fantasyid" / args.name
     out_dir.mkdir(parents=True, exist_ok=True)
     best_val = -1.0
     for epoch in range(1, args.epochs + 1):

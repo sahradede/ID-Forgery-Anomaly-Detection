@@ -4,7 +4,7 @@ For each attack: genuine captures of the templates that attack occurs in, plus t
 AUROC on the out-of-fold scores of all folds, mean and standard deviation of the per-fold AUROC,
 and a paired bootstrap of the difference (field-aware minus supervised) that resamples cards
 (the three captures of a card and all its manipulations move together).
-Writes results/fantasyid/summary_<jpeg>_<train-attacks>.json and prints Markdown tables.
+Writes results/fantasyid/summary_<jpeg>_<train-attacks>_s<seed>.json and prints Markdown tables.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def main() -> None:
                     f"| {boot['diff_a_minus_b']:+.3f} [{boot['ci_diff'][0]:+.3f}, {boot['ci_diff'][1]:+.3f}] "
                     f"| {boot['share_of_replicates_with_diff_le_0']:.3f} | {boot['n_genuine']} / {boot['n_forged']} |")
 
-    (base / f"summary_{args.jpeg}_{args.train_attacks}.json").write_text(json.dumps(summary, indent=2))
+    (base / f"summary_{args.jpeg}_{args.train_attacks}_s{args.seed}.json").write_text(json.dumps(summary, indent=2))
     print("| Attack | FantasyID category | Field-aware PatchCore AUROC [95% CI] | Supervised AUROC [95% CI] "
           "| Difference [95% CI] | Share ≤ 0 | Genuine / forged |")
     print("| --- | --- | --- | --- | --- | --- | --- |")

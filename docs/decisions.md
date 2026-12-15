@@ -150,3 +150,8 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 
 ## 2026-12-03: Wording for the FantasyID `turkiye` template
 - The `turkiye` template is a fantasy card ("Anadolu Cumhuriyeti Kimlik Kartı", Turkish field labels, crescent and star), not the Turkish national ID card (TC kimlik kartı): FantasyID mimics real IDs without using real document designs. Reports, slides and texts call it a Turkish-language fantasy template and make no claim about the real Turkish ID card. E6 ("Results on a Turkish ID design" in `docs/plan.md`) is read in this sense.
+
+## 2026-12-15: Fixes after an independent review
+- **Fingerprint control did not rerun cleanly.** The recorded result (2026-11-30, AUROC 0.579) was produced before the copy-back was moved into `paste_altered_fields`, which now refuses the three size-mismatched digital_2 attacks of chinese-001_03 (three training images); a clean rerun stopped with `ValueError`. Both the control and the supervised baseline now use one shared check (`same_size_as_genuine` in `src/data/fantasyid_protocol.py`) and leave these three attacks out. The control is rerun into `results/fantasyid/fingerprint_control_v2`; the earlier result is kept and both are reported. The decision rule is applied to the rerun as well; the supervised setup (transplanted attacks) stays as it is either way, since it removes the fingerprint whatever the control shows.
+- **Field hit rate wording** corrected in `docs/results.md` (counted over all forged images, not detected ones); the rate among detected images and the joint rate are added.
+- **Summary files carry the seed** (`summary_equal_transplanted_s<seed>.json`); the older file without a seed was a copy of seed 43 and is not used.

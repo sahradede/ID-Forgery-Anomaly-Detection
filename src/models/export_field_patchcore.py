@@ -10,6 +10,11 @@ smartphone frames of the training documents (statistics leave-one-video-out) wit
 frames of the validation documents. E4 showed that a template-fitted model rejects every genuine
 phone capture; the phone-fitted one rejected 4.8% of them (docs/results.md).
 Images given to the artifact must be the document cropped and rectified to the template geometry.
+
+--fantasyid TEMPLATE: the fold-0 model of the FantasyID protocol for one card template (genuine
+captures of folds 1-4, statistics and threshold leave-one-card-out), saved as fantasyid_<template>.pt
+next to the phone artifacts. Its held-out fold-0 images can be shown in the demo; their scores are
+the reported out-of-fold scores.
 """
 from __future__ import annotations
 
@@ -86,21 +91,46 @@ def fit_phone(model: torch.nn.Module, doc_type: str, device: torch.device,
             "input_size": DEFAULT_SIZE, "map_size": (h, w), "source_size": source_size}
 
 
+def fit_fantasyid(model: torch.nn.Module, template: str, device: torch.device,
+                  batch_size: int = 8, workers: int = 4) -> dict:
+    from src.data.datasets import FANTASY_JPEG_DIRS
+    from src.data.fantasyid_protocol import fantasyid_eval_index, union_layout
+    from src.models.field_patchcore_fantasyid import extract_half
+
+    index = fantasyid_eval_index()
+    train = index[(index["template"] == template) & (index["label"] == 0) & (index["fold"] >= 1)].reset_index(drop=True)
+    features = extract_half(model, train, FANTASY_JPEG_DIRS["equal"], device, batch_size, workers).float()
+    n, c, h, w = features.shape
+    memory = features.permute(0, 2, 3, 1).reshape(-1, c).to(device)
+    codes = {card: i for i, card in enumerate(sorted(train["card_id"].unique()))}
+    owners = [codes[card] for card in train["card_id"]]
+    owner = torch.tensor(owners, device=device).repeat_interleave(h * w)
+    boxes = to_map_boxes(union_layout(train["image_path"]), (1, 1), (h, w))
+    train_fs = field_scores(nn_maps(features, memory, owner, owners), boxes)
+    mu, sd = train_fs.mean(axis=0), train_fs.std(axis=0) + 1e-8
+    threshold = threshold_for_bpcer(((train_fs - mu) / sd).max(axis=1), bpcer=0.05)
+    return {"doc_type": f"fantasyid_{template}", "reference": "fantasyid fold 0", "memory": memory.half().cpu(),
+            "boxes": boxes, "field_mean": torch.tensor(mu), "field_std": torch.tensor(sd),
+            "threshold": float(threshold), "input_size": DEFAULT_SIZE, "map_size": (h, w), "source_size": (1, 1)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--doc-types", nargs="+", default=["esp_id"])
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--reference", choices=["phone", "templates"], default="phone")
+    parser.add_argument("--fantasyid", nargs="+", default=None, metavar="TEMPLATE",
+                        help="export FantasyID fold-0 models for these templates instead")
     args = parser.parse_args()
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     model = PatchFeatures().to(device).eval()
-    out_dir = ARTIFACT_DIRS[args.reference]
+    out_dir = ARTIFACT_DIRS["phone" if args.fantasyid else args.reference]
     out_dir.mkdir(parents=True, exist_ok=True)
-    fitter = fit_phone if args.reference == "phone" else fit
-    for doc_type in args.doc_types:
+    fitter = fit_fantasyid if args.fantasyid else (fit_phone if args.reference == "phone" else fit)
+    for doc_type in args.fantasyid or args.doc_types:
         artifact = fitter(model, doc_type, device, workers=args.workers)
-        path = out_dir / f"{doc_type}.pt"
+        path = out_dir / f"{artifact['doc_type']}.pt"
         torch.save(artifact, path)
         print(f"{doc_type}: {len(artifact['boxes'])} fields, threshold {artifact['threshold']:.3f}, "
               f"{path.stat().st_size / 1e6:.0f} MB -> {path.relative_to(ROOT)}")
