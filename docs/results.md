@@ -392,6 +392,6 @@ Rerun with the same rules, as the resolution rule requires (`python -m src.model
 - H3 still holds for every seed: the hybrid is significantly better than the weaker single model on every attack type (seed 42: +0.112 and +0.117 over field-aware on digital_1/2, +0.204 and +0.450 over supervised on digital_3 and textdiffuser, +0.298 over field-aware on facedancer; seeds 43 and 44 in `results/logs/fantasyid_hybrid_384x576.md`).
 - The hybrid's lowest AUROC over the five attack types rises from 0.66 to 0.69 (digital_3).
 - On the unseen attacks, seed 42 at the operating threshold: textdiffuser 131 of 149 caught (supervised 0), digital_3 281 of 786 (supervised 57). The field-aware model alone catches 135 of 149 and 329 of 786.
-- Plain PatchCore (same memory bank, largest patch distance in the image) barely moves with the resolution; the gap to field-aware PatchCore widens on digital_1/2/3 (from +0.15 to +0.20 to +0.20 to +0.28). The field step, not the resolution alone, makes the difference.
+- Plain PatchCore (same memory bank, largest patch distance in the image) barely moves with the resolution; the gap to field-aware PatchCore on digital_1/2/3 widens from +0.14 to +0.19 at 256x384 to +0.20 to +0.28. The field step, not the resolution alone, makes the difference.
 - PaDiM at 384x576 needs the GPU and is run with `bash scripts/run_resolution_followup.sh`; its row is added when it has run.
 
