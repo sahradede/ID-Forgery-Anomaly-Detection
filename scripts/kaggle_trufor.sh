@@ -9,14 +9,27 @@ JPEG=${1:?usage: kaggle_trufor.sh equal|raw|both}
 pip install -q timm yacs
 mkdir -p data/fantasyid
 # FantasyID comes from a private Kaggle dataset holding the Zenodo file FantasyID.tgz (Zenodo answers 403 to
-# downloads from Kaggle). The checksum makes sure it is the same file as on Zenodo.
+# downloads from Kaggle). Kaggle may keep the archive or unpack it; either way every image is checked against
+# the checksums of the Mac copy, which was unpacked from the Zenodo file (md5 5a6e608762f640db026ac122b4400a72).
 if [ ! -d data/fantasyid/FantasyID ]; then
-  TGZ=$(find /kaggle/input -name "FantasyID.tgz" 2>/dev/null | head -1 || true)
-  [ -n "$TGZ" ] || { echo "Attach the Kaggle dataset with FantasyID.tgz (Add Input)"; exit 1; }
-  EXPECTED=5a6e608762f640db026ac122b4400a72   # Zenodo record 17063366, file FantasyID.tgz
-  [ "$(md5sum "$TGZ" | cut -d' ' -f1)" = "$EXPECTED" ] || { echo "FantasyID.tgz checksum mismatch"; exit 1; }
-  tar xzf "$TGZ" -C data/fantasyid
+  TGZ=$(find /kaggle/input -name "FantasyID.tgz" -type f 2>/dev/null | head -1 || true)
+  DIR=$(dirname "$(find /kaggle/input -path "*FantasyID/train" -type d 2>/dev/null | head -1)" 2>/dev/null || true)
+  if [ -n "$TGZ" ]; then
+    tar xzf "$TGZ" -C data/fantasyid
+  elif [ -n "$DIR" ] && [ "$DIR" != . ]; then
+    ln -s "$DIR" data/fantasyid/FantasyID
+  else
+    echo "Attach the Kaggle dataset with FantasyID (Add Input)"; exit 1
+  fi
 fi
+python - <<'PY'
+import hashlib, pandas as pd
+ref = pd.read_csv("splits/fantasyid_raw_md5.csv")
+same = sum(hashlib.md5(open(f"data/fantasyid/FantasyID/{p}", "rb").read()).hexdigest() == m
+           for p, m in zip(ref.image_path, ref.md5))
+print(f"== {same} of {len(ref)} raw images identical to the Mac copies")
+assert same == len(ref), "raw images differ from the Zenodo copy"
+PY
 if [ "$JPEG" != raw ]; then
   python -m src.data.normalize_jpeg_fantasyid
   python - <<'PY'
