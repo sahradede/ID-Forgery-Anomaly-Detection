@@ -356,3 +356,42 @@ An independent review found that the text above described the FantasyID field hi
 - On the unseen attacks the counts make the AUROC difference concrete: of 149 textdiffuser forgeries the supervised model catches none (all seeds: 0-1), the field-aware model 124 and the hybrid 118-122; of 786 digital_3 forgeries 57-69 against 285 and 263-265.
 - The genuine rejections on the ten digital-attack templates (74 of 633 for field-aware PatchCore, 11.7%; 77-83 for the hybrid) are above the 5% target, as reported before: the threshold should be set on genuine cards that did not build the memory bank (planned, see `docs/decisions.md`).
 - Crop & Replace on SIDTD: PR-AUC 0.357 and 5 of 30 caught show that the 0.737 AUROC does not translate into useful detection at this threshold.
+
+## Fingerprint control rerun (2026-12-16)
+
+`python -m src.experiments.fantasyid_fingerprint_control --name fingerprint_control_v2`, with the shared size check (`docs/decisions.md`, 2026-12-15). Test AUROC 0.582 [0.544, 0.620] (141 genuine, 282 attacks), against 0.579 [0.543, 0.617] in the first run. The two runs agree; the conclusion (a global fingerprint separates digital_1/2 from genuine captures even without any altered field, so the supervised baseline is trained on transplanted attacks) is unchanged.
+
+## Resolution experiment: 256x384 against 384x576 (2026-12-16)
+
+Rule written before the run (`docs/decisions.md`, 2026-12-15): 384x576 replaces 256x384 only if the mean AUROC over the seen attacks digital_1 and digital_2 rises by at least 0.01. It rose from 0.750 to 0.871, so **384x576 is selected**. `bash scripts/run_resolution.sh`; `results/fantasyid/resolution_selection.json`. Differences: paired card bootstrap, 2,000 replicates.
+
+| Attack | AUROC 256x384 | AUROC 384x576 | Difference [95% CI] | Field hit 256 / 384 |
+| --- | --- | --- | --- | --- |
+| digital_1 (seen, used for the choice) | 0.724 | 0.872 | +0.148 [+0.128, +0.168] | 0.83 / 0.94 |
+| digital_2 (seen, used for the choice) | 0.775 | 0.869 | +0.095 [+0.077, +0.113] | 0.85 / 0.93 |
+| digital_3 (unseen) | 0.713 | 0.764 | +0.051 [+0.032, +0.069] | 0.58 / 0.72 |
+| facedancer | 0.461 | 0.470 | +0.008 [−0.014, +0.032] | 0.28 / 0.31 |
+| textdiffuser (unseen) | 0.965 | 0.974 | +0.008 [−0.005, +0.022] | 0.94 / 0.85 |
+
+- The gain on the unseen digital_3 attacks (+0.051, interval above zero) is the held-out evidence: it was not used for the choice. The digital_1/2 numbers at 384x576 are development numbers from here on, since they decided the resolution.
+- textdiffuser and facedancer do not change significantly. The field hit rate on textdiffuser drops from 0.94 to 0.85: at the higher resolution the largest standardized field score is more often a field next to the replaced text.
+- Genuine captures rejected at the training-LOO threshold on the ten digital-attack templates: 80 of 633 (12.6%) against 74 (11.7%) at 256x384. The threshold problem is unchanged by the resolution.
+
+## Hybrid and plain PatchCore at 384x576 (2026-12-16)
+
+Rerun with the same rules, as the resolution rule requires (`python -m src.models.hybrid_fantasyid --field-run equal_384x576`; `src.evaluation.fantasyid_ablation --field-run equal_384x576`; `src.evaluation.operating_points --hybrid-run hybrid_equal_384x576`). Same supervised logits as before (seeds 42, 43, 44). Hybrid AUROC as the mean of the three seeds, 256x384 values in brackets.
+
+| Attack | Field-aware | Supervised | Hybrid | Hybrid APCER | Hybrid BPCER | Plain PatchCore | Field-aware − plain [95% CI] |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| digital_1 (seen) | 0.872 (0.724) | 0.997 | 0.982 (0.976) | 0.000-0.005 | 0.13 | 0.594 (0.578) | +0.278 [+0.250, +0.304] |
+| digital_2 (seen) | 0.869 (0.775) | 0.993 | 0.985 (0.979) | 0.002-0.011 | 0.13 | 0.589 (0.589) | +0.281 [+0.256, +0.304] |
+| digital_3 (unseen) | 0.764 (0.713) | 0.499 | 0.697 (0.665) | 0.63-0.64 | 0.13 | 0.565 (0.573) | +0.198 [+0.171, +0.227] |
+| facedancer | 0.470 (0.461) | 0.868 | 0.772 (0.770) | 0.60-0.70 | 0.05-0.07 | 0.495 (0.496) | −0.025 [−0.064, +0.013] |
+| textdiffuser (unseen) | 0.974 (0.965) | 0.510 | 0.967 (0.958) | 0.11-0.13 | 0.05-0.07 | 0.507 (0.494) | +0.467 [+0.430, +0.501] |
+
+- H3 still holds for every seed: the hybrid is significantly better than the weaker single model on every attack type (seed 42: +0.112 and +0.117 over field-aware on digital_1/2, +0.204 and +0.450 over supervised on digital_3 and textdiffuser, +0.298 over field-aware on facedancer; seeds 43 and 44 in `results/logs/fantasyid_hybrid_384x576.md`).
+- The hybrid's lowest AUROC over the five attack types rises from 0.66 to 0.69 (digital_3).
+- On the unseen attacks, seed 42 at the operating threshold: textdiffuser 131 of 149 caught (supervised 0), digital_3 281 of 786 (supervised 57). The field-aware model alone catches 135 of 149 and 329 of 786.
+- Plain PatchCore (same memory bank, largest patch distance in the image) barely moves with the resolution; the gap to field-aware PatchCore widens on digital_1/2/3 (from +0.15 to +0.20 to +0.20 to +0.28). The field step, not the resolution alone, makes the difference.
+- PaDiM at 384x576 needs the GPU and is run with `bash scripts/run_resolution_followup.sh`; its row is added when it has run.
+

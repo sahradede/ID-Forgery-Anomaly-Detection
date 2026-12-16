@@ -161,3 +161,10 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 - Run: field-aware PatchCore exactly as frozen, only the input size changed to 384x576 (feature map 48x72 instead of 32x48): `bash scripts/run_resolution.sh` (`src/models/field_patchcore_fantasyid.py --size 384 576 --name equal_384x576`). 512x768 is not run: the stored features of the largest templates would need about 11 GB of memory.
 - Selection rule (`src/evaluation/resolution_selection.py`): 384x576 replaces 256x384 only if its mean pooled out-of-fold AUROC over the seen attacks digital_1 and digital_2 is at least 0.01 higher. These are the attack types a developer has examples of; the unseen attacks (digital_3, textdiffuser) and facedancer are not used for the choice and are reported for both resolutions whatever is selected. The selection uses the test folds' digital_1/2 images, so after a switch the digital_1/2 numbers are development numbers, while the unseen-attack numbers remain a held-out test.
 - If 384x576 is selected, the hybrid and the ablations are rerun at that resolution with the same rules; otherwise nothing changes.
+
+## 2026-12-16: After the resolution experiment
+- 384x576 was selected by the rule above (seen-attack mean AUROC 0.750 → 0.871). The FantasyID field-aware, hybrid and ablation results are reported at 384x576 from here on; the 256x384 results stay in `docs/results.md` next to them.
+- The hybrid, plain PatchCore and the operating points were rerun from saved scores; PaDiM is rerun at 384x576 with the same channel subset (seed 0) and regularization.
+- SIDTD stays at 256x384: the rule was written for FantasyID only, and SIDTD has no attack split that could select a resolution without touching its test set.
+- The demo artifacts (`results/artifacts/field_patchcore_phone`) stay at 256x384 for now. They are re-exported at 384x576 together with the planned threshold calibration on genuine cards outside the memory bank, so that the demo changes once and the thresholds are set by the new rule.
+

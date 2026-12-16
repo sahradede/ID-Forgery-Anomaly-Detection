@@ -10,7 +10,8 @@ patch score.
   threshold at BPCER 5% on the validation genuine templates; test on the grouped test split.
 - FantasyID: one model per template and evaluation fold on the genuine captures of the other folds,
   as for field-aware PatchCore; threshold at BPCER 5% of leave-one-card-out training scores.
-Outputs results/padim/{sidtd,fantasyid}/test_scores.csv and metrics.json.
+Outputs results/padim/{sidtd,fantasyid}/test_scores.csv and metrics.json. FantasyID at another input size
+(--size H W, docs/decisions.md 2026-12-15 resolution rule) writes to results/padim/fantasyid_<H>x<W>.
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.data.datasets import FANTASY_JPEG_DIRS, sidtd_dataset, sidtd_rows
+from src.data.datasets import DEFAULT_SIZE, FANTASY_JPEG_DIRS, sidtd_dataset, sidtd_rows
 from src.data.fantasyid_protocol import ATTACK_GROUPS, N_FOLDS, fantasyid_eval_index
 from src.evaluation.metrics import auroc, pad_metrics, threshold_for_bpcer
 from src.experiments.jpeg_control import group_bootstrap_auroc
@@ -91,7 +92,8 @@ def run_sidtd(model, device, args) -> dict:
 
 
 def run_fantasyid(model, device, args) -> dict:
-    out = ROOT / "results" / "padim" / "fantasyid"
+    size = tuple(args.size)
+    out = ROOT / "results" / "padim" / ("fantasyid" if size == DEFAULT_SIZE else f"fantasyid_{size[0]}x{size[1]}")
     (out / "per_template").mkdir(parents=True, exist_ok=True)
     index = fantasyid_eval_index()
     if args.templates:
@@ -103,7 +105,7 @@ def run_fantasyid(model, device, args) -> dict:
             parts.append(pd.read_csv(path, keep_default_na=False))
             continue
         rows = index[index["template"] == template].reset_index(drop=True)
-        features = extract_half(model, rows, FANTASY_JPEG_DIRS["equal"], device, args.batch_size, args.workers)
+        features = extract_half(model, rows, FANTASY_JPEG_DIRS["equal"], device, args.batch_size, args.workers, size)
         features = features[:, channel_subset(features.shape[1])].float()
         template_parts = []
         for fold in range(N_FOLDS):
@@ -148,6 +150,8 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--templates", nargs="+", default=None, help="FantasyID: default all (smoke tests only)")
+    parser.add_argument("--size", type=int, nargs=2, default=list(DEFAULT_SIZE), metavar=("H", "W"),
+                        help="FantasyID input size (SIDTD always uses the default)")
     args = parser.parse_args()
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     model = PatchFeatures().to(device).eval()

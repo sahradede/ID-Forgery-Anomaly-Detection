@@ -97,10 +97,10 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
     parser.add_argument("--field-run", default="equal_loo", help="field-aware results folder with training scores")
     args = parser.parse_args()
-    out = BASE / "hybrid"
+    out = BASE / ("hybrid" if args.field_run == "equal_loo" else f"hybrid_{args.field_run}")
     out.mkdir(parents=True, exist_ok=True)
     rerun, earlier = BASE / "field_patchcore" / args.field_run / "test_scores.csv", BASE / "field_patchcore" / "equal" / "test_scores.csv"
-    if rerun.exists() and earlier.exists():  # the rerun must reproduce the reported field-aware scores
+    if args.field_run == "equal_loo" and rerun.exists() and earlier.exists():  # must reproduce the reported scores
         a = pd.read_csv(rerun).set_index("image_path")["score"]
         b = pd.read_csv(earlier).set_index("image_path")["score"]
         print(f"field-aware rerun vs earlier run: {len(a)} images, largest score difference "
