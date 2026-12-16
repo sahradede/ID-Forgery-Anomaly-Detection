@@ -437,3 +437,7 @@ Forged caught at the new thresholds (old in brackets); supervised and hybrid see
 - The supervised model was already close to 5% (7-9%), as its threshold came from separate validation cards; the new rule leaves it about the same.
 - AUROC does not depend on the threshold and is unchanged.
 
+## Demo artifacts at 384x576 (2026-12-16)
+
+`bash scripts/export_demo_384.sh`. Thresholds at BPCER 5% on the fold-0 genuine captures the model never saw: portugal 1.717 (18 captures), turkiye 1.206. With so few captures the threshold is a rough estimate; it is meant for the demo, not as a reported operating point. Demo examples (Portuguese template): genuine 0.411 (not flagged); unseen-attack forgery 5.219 and face/name/date forgery 9.414 (flagged, top fields dob and doe); the former "missed" example now scores 2.689 and is flagged. A fold-0 digital_2 forgery with an evaluation score of 1.15 (below the threshold) replaces it as the missed example.
+
