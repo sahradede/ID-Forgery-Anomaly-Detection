@@ -32,9 +32,21 @@ def jpeg_q75(image: Image.Image) -> Image.Image:
     return Image.open(buffer).convert("RGB")
 
 
-def match_training_compression(image: Image.Image) -> Image.Image:
-    """Compress twice at quality 75, like every training image in data/sidtd_q75x2."""
-    return jpeg_q75(jpeg_q75(image))
+def match_training_compression(image: Image.Image, fantasyid: bool = False) -> Image.Image:
+    """Give the image the compression history of the artifact's training images.
+
+    SIDTD artifacts: two quality-75 compressions (data/sidtd_q75x2). FantasyID artifacts: the image ends
+    with three quality-75 compressions, an image already at quality 75 counting as one
+    (data/fantasyid_eq, src/data/normalize_jpeg_fantasyid.py).
+    """
+    if not fantasyid:
+        return jpeg_q75(jpeg_q75(image))
+    from src.data.normalize_jpeg_fantasyid import TARGET_Q75_STEPS, is_q75
+    steps = TARGET_Q75_STEPS - 1 if is_q75(image) else TARGET_Q75_STEPS
+    image = image.convert("RGB")
+    for _ in range(steps):
+        image = jpeg_q75(image)
+    return image
 
 
 class FieldPatchCorePredictor:
@@ -43,7 +55,6 @@ class FieldPatchCorePredictor:
     def __init__(self, artifact_dir: Path = ARTIFACT_DIR, device: str | None = None):
         self.device = torch.device(device or ("mps" if torch.backends.mps.is_available() else "cpu"))
         self.model = PatchFeatures().to(self.device).eval()
-        self.transform = default_transform()
         self.artifact_dir = Path(artifact_dir)
         self._artifacts: dict[str, dict] = {}
 
@@ -60,7 +71,9 @@ class FieldPatchCorePredictor:
     @torch.no_grad()
     def predict(self, image: Image.Image, doc_type: str) -> dict:
         artifact = self._artifact(doc_type)
-        x = self.transform(match_training_compression(image)).unsqueeze(0).to(self.device)
+        transform = default_transform(tuple(artifact.get("input_size", DEFAULT_SIZE)))
+        image = match_training_compression(image, artifact["doc_type"].startswith("fantasyid_"))
+        x = transform(image).unsqueeze(0).to(self.device)
         anomaly_map = nn_maps(self.model(x).cpu(), artifact["memory"])[0]  # (h, w)
 
         raw = field_scores(anomaly_map.unsqueeze(0), artifact["boxes"])[0]

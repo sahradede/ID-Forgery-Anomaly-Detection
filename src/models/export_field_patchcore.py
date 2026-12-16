@@ -11,10 +11,11 @@ frames of the validation documents. E4 showed that a template-fitted model rejec
 phone capture; the phone-fitted one rejected 4.8% of them (docs/results.md).
 Images given to the artifact must be the document cropped and rectified to the template geometry.
 
---fantasyid TEMPLATE: the fold-0 model of the FantasyID protocol for one card template (genuine
-captures of folds 1-4, statistics and threshold leave-one-card-out), saved as fantasyid_<template>.pt
-next to the phone artifacts. Its held-out fold-0 images can be shown in the demo; their scores are
-the reported out-of-fold scores.
+--fantasyid TEMPLATE: the fold-0 model of the FantasyID protocol for one card template at 384x576
+(genuine captures of folds 1-4, statistics leave-one-card-out), saved as fantasyid_<template>.pt next to
+the phone artifacts. Its threshold is set on the genuine captures of fold 0, which the model never saw
+(docs/decisions.md, 2026-12-16), so fold-0 genuine images in the demo are calibration images; fold-0
+attacks are unseen by both the model and the threshold.
 """
 from __future__ import annotations
 
@@ -92,14 +93,23 @@ def fit_phone(model: torch.nn.Module, doc_type: str, device: torch.device,
 
 
 def fit_fantasyid(model: torch.nn.Module, template: str, device: torch.device,
-                  batch_size: int = 8, workers: int = 4) -> dict:
+                  batch_size: int = 4, workers: int = 4, size: tuple[int, int] = (384, 576)) -> dict:
+    """Fold-0 model of one FantasyID template at the selected resolution (docs/decisions.md, 2026-12-16).
+
+    Memory bank and per-field statistics as in the evaluation (genuine captures of folds 1-4, statistics
+    leave-one-card-out). The threshold is set at BPCER 5% on the genuine captures of fold 0, which the
+    model never saw (the calibration rule of 2026-12-16), not on its own training scores.
+    """
     from src.data.datasets import FANTASY_JPEG_DIRS
     from src.data.fantasyid_protocol import fantasyid_eval_index, union_layout
     from src.models.field_patchcore_fantasyid import extract_half
 
     index = fantasyid_eval_index()
-    train = index[(index["template"] == template) & (index["label"] == 0) & (index["fold"] >= 1)].reset_index(drop=True)
-    features = extract_half(model, train, FANTASY_JPEG_DIRS["equal"], device, batch_size, workers).float()
+    rows = index[index["template"] == template]
+    train = rows[(rows["label"] == 0) & (rows["fold"] >= 1)].reset_index(drop=True)
+    held_out = rows[(rows["label"] == 0) & (rows["eval_fold"] == 0)].reset_index(drop=True)
+    root = FANTASY_JPEG_DIRS["equal"]
+    features = extract_half(model, train, root, device, batch_size, workers, size).float()
     n, c, h, w = features.shape
     memory = features.permute(0, 2, 3, 1).reshape(-1, c).to(device)
     codes = {card: i for i, card in enumerate(sorted(train["card_id"].unique()))}
@@ -108,10 +118,14 @@ def fit_fantasyid(model: torch.nn.Module, template: str, device: torch.device,
     boxes = to_map_boxes(union_layout(train["image_path"]), (1, 1), (h, w))
     train_fs = field_scores(nn_maps(features, memory, owner, owners), boxes)
     mu, sd = train_fs.mean(axis=0), train_fs.std(axis=0) + 1e-8
-    threshold = threshold_for_bpcer(((train_fs - mu) / sd).max(axis=1), bpcer=0.05)
-    return {"doc_type": f"fantasyid_{template}", "reference": "fantasyid fold 0", "memory": memory.half().cpu(),
-            "boxes": boxes, "field_mean": torch.tensor(mu), "field_std": torch.tensor(sd),
-            "threshold": float(threshold), "input_size": DEFAULT_SIZE, "map_size": (h, w), "source_size": (1, 1)}
+    held_fs = field_scores(nn_maps(extract_half(model, held_out, root, device, batch_size, workers, size).float(),
+                                   memory), boxes)
+    threshold = threshold_for_bpcer(((held_fs - mu) / sd).max(axis=1), bpcer=0.05)
+    return {"doc_type": f"fantasyid_{template}", "reference": "fantasyid folds 1-4",
+            "threshold_rule": f"BPCER 5% on {len(held_out)} unseen genuine captures (fold 0)",
+            "memory": memory.half().cpu(), "boxes": boxes, "field_mean": torch.tensor(mu),
+            "field_std": torch.tensor(sd), "threshold": float(threshold), "input_size": tuple(size),
+            "map_size": (h, w), "source_size": (1, 1)}
 
 
 def main() -> None:
