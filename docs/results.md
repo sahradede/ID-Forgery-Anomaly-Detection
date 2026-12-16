@@ -406,3 +406,34 @@ PaDiM at 384x576 (`bash scripts/run_resolution_followup.sh`, same 100 channels a
 
 - Both one-class baselines without fields stay near chance (0.50-0.60) at the higher resolution too. Field-aware PatchCore is significantly better than both on the four text and digital attack types; on facedancer (face swap) none of the three one-class models works, and the differences are not significant.
 
+## Threshold calibration on genuine cards outside the model (2026-12-16)
+
+Rule pre-registered in `docs/decisions.md` (2026-12-16): the threshold of fold f is set at BPCER 5% on the genuine test captures of the other four folds, each scored by the model that never saw them (cross-fitting). `python -m src.evaluation.threshold_calibration` (saved scores at 384x576, no model run; `results/fantasyid/threshold_calibration_hybrid_equal_384x576.csv`).
+
+BPCER on the genuine captures of the ten digital-attack templates (target 5%):
+
+| Model | Old rule | New rule |
+| --- | --- | --- |
+| Field-aware | 0.126 | 0.082 |
+| Supervised (seeds 42 / 43 / 44) | 0.070 / 0.092 / 0.074 | 0.082 / 0.074 / 0.077 |
+| Hybrid (seeds 42 / 43 / 44) | 0.130 / 0.134 / 0.131 | 0.063 / 0.063 / 0.071 |
+
+The field-aware BPCER moves closer to 5%, so by the pre-registered rule **the new thresholds replace the old ones** for all three models.
+
+Forged caught at the new thresholds (old in brackets); supervised and hybrid seed 42, the other seeds in the CSV:
+
+| Attack | Field-aware | Supervised | Hybrid |
+| --- | --- | --- | --- |
+| digital_1 (seen) | 267 / 633 (395) | 631 / 633 (631) | 609 / 633 (633) |
+| digital_2 (seen) | 344 / 633 (433) | 624 / 633 (624) | 619 / 633 (628) |
+| digital_3 (unseen) | 237 / 786 (329) | 61 / 786 (57) | 203 / 786 (281) |
+| facedancer | 9 / 150 (14) | 52 / 150 (47) | 23 / 150 (45) |
+| textdiffuser (unseen) | 130 / 149 (135) | 0 / 149 (0) | 115 / 149 (131) |
+| Genuine rejected, digital templates | 52 / 633 (80) | 52 / 633 (44) | 40 / 633 (82) |
+| Genuine rejected, other three templates | 18 / 300 (29) | 0 / 300 (0) | 7 / 300 (15) |
+
+- The hybrid now meets the target closely (6.3-7.1%); the field-aware model is still above it (8.2%). Its thresholds are set per template on about 50-80 genuine captures from the other folds, so the 95% point rests on a few captures in the tail and is still estimated somewhat low. This is reported as it is; no further rule is tried on the same test folds.
+- The price of the honest threshold is detection: the field-aware model catches 92 fewer digital_3 forgeries, the hybrid 78 fewer. On textdiffuser the field-aware model still catches 130 of 149 and the hybrid 115, against 0 for the supervised model.
+- The supervised model was already close to 5% (7-9%), as its threshold came from separate validation cards; the new rule leaves it about the same.
+- AUROC does not depend on the threshold and is unchanged.
+
