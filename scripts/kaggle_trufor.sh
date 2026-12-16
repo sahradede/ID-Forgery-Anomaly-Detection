@@ -9,9 +9,17 @@ JPEG=${1:?usage: kaggle_trufor.sh equal|raw|both}
 pip install -q timm yacs
 mkdir -p data/fantasyid
 if [ ! -d data/fantasyid/FantasyID ]; then
-  curl -L -C - --retry 10 --retry-delay 5 -o data/fantasyid/FantasyID.tgz \
-    "https://zenodo.org/records/17063366/files/FantasyID.tgz?download=1"
-  tar xzf data/fantasyid/FantasyID.tgz -C data/fantasyid && rm data/fantasyid/FantasyID.tgz
+  TGZ=data/fantasyid/FantasyID.tgz
+  EXPECTED=5a6e608762f640db026ac122b4400a72   # Zenodo record 17063366, file FantasyID.tgz
+  for attempt in $(seq 1 10); do
+    curl -fL -C - --retry 5 --retry-delay 10 -o "$TGZ" \
+      "https://zenodo.org/api/records/17063366/files/FantasyID.tgz/content" || sleep 30
+    [ "$(md5sum "$TGZ" 2>/dev/null | cut -d' ' -f1)" = "$EXPECTED" ] && break
+    echo "== download attempt $attempt incomplete: $(du -h "$TGZ" 2>/dev/null | cut -f1)"
+  done
+  [ "$(md5sum "$TGZ" | cut -d' ' -f1)" = "$EXPECTED" ] || { echo "FantasyID.tgz checksum mismatch"; exit 1; }
+  tar xzf "$TGZ" -C data/fantasyid
+  rm "$TGZ"
 fi
 if [ "$JPEG" != raw ]; then
   python -m src.data.normalize_jpeg_fantasyid
