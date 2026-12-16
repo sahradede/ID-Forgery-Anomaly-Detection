@@ -393,5 +393,16 @@ Rerun with the same rules, as the resolution rule requires (`python -m src.model
 - The hybrid's lowest AUROC over the five attack types rises from 0.66 to 0.69 (digital_3).
 - On the unseen attacks, seed 42 at the operating threshold: textdiffuser 131 of 149 caught (supervised 0), digital_3 281 of 786 (supervised 57). The field-aware model alone catches 135 of 149 and 329 of 786.
 - Plain PatchCore (same memory bank, largest patch distance in the image) barely moves with the resolution; the gap to field-aware PatchCore on digital_1/2/3 widens from +0.14 to +0.19 at 256x384 to +0.20 to +0.28. The field step, not the resolution alone, makes the difference.
-- PaDiM at 384x576 needs the GPU and is run with `bash scripts/run_resolution_followup.sh`; its row is added when it has run.
+
+PaDiM at 384x576 (`bash scripts/run_resolution_followup.sh`, same 100 channels and regularization; 256x384 in brackets):
+
+| Attack | PaDiM AUROC [95% CI] | Field-aware − PaDiM [95% CI] |
+| --- | --- | --- |
+| digital_1 (seen) | 0.596 [0.576, 0.617] (0.574) | +0.276 [+0.247, +0.304] |
+| digital_2 (seen) | 0.604 [0.585, 0.625] (0.582) | +0.265 [+0.242, +0.288] |
+| digital_3 (unseen) | 0.566 [0.549, 0.586] (0.561) | +0.198 [+0.171, +0.224] |
+| facedancer | 0.502 [0.471, 0.533] (0.494) | −0.032 [−0.069, +0.004] |
+| textdiffuser (unseen) | 0.557 [0.517, 0.600] (0.566) | +0.416 [+0.373, +0.457] |
+
+- Both one-class baselines without fields stay near chance (0.50-0.60) at the higher resolution too. Field-aware PatchCore is significantly better than both on the four text and digital attack types; on facedancer (face swap) none of the three one-class models works, and the differences are not significant.
 
