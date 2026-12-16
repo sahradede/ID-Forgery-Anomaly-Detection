@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # TruFor on FantasyID on a Kaggle GPU (docs/decisions.md, 2026-12-16): on the Mac, one full-resolution image
-# took about 23 minutes. Run one condition per Kaggle session (each fits in the 12-hour limit):
+# took about 23 minutes. On a "GPU T4 x2" session, "both" runs the two conditions side by side, one per GPU:
 #   !git clone https://github.com/sahradede/ID-Forgery-Anomaly-Detection.git repo
-#   !cd repo && bash scripts/kaggle_trufor.sh equal      (then, in a second session: raw)
+#   !cd repo && bash scripts/kaggle_trufor.sh both        (or: equal, raw)
 # The scores end up in /kaggle/working/trufor_<condition>_scores.csv.
 set -euo pipefail
-JPEG=${1:?usage: kaggle_trufor.sh equal|raw}
+JPEG=${1:?usage: kaggle_trufor.sh equal|raw|both}
 pip install -q timm yacs
 mkdir -p data/fantasyid
 if [ ! -d data/fantasyid/FantasyID ]; then
@@ -13,7 +13,7 @@ if [ ! -d data/fantasyid/FantasyID ]; then
     "https://zenodo.org/records/17063366/files/FantasyID.tgz?download=1"
   tar xzf data/fantasyid/FantasyID.tgz -C data/fantasyid && rm data/fantasyid/FantasyID.tgz
 fi
-if [ "$JPEG" = equal ]; then
+if [ "$JPEG" != raw ]; then
   python -m src.data.normalize_jpeg_fantasyid
   python - <<'PY'
 # the equalized images must be byte-identical to the ones the other models were evaluated on
@@ -25,6 +25,16 @@ print(f"== {same} of {len(ref)} equalized images identical to the Mac copies")
 PY
 fi
 bash scripts/setup_trufor.sh
-python -m src.baselines.trufor_fantasyid --jpeg "$JPEG" --device cuda
-cp "results/fantasyid/trufor/$JPEG/scores.csv" "/kaggle/working/trufor_${JPEG}_scores.csv"
-echo "== Done: /kaggle/working/trufor_${JPEG}_scores.csv"
+run() {  # condition, GPU
+  CUDA_VISIBLE_DEVICES=$2 python -m src.baselines.trufor_fantasyid --jpeg "$1" --device cuda 2>&1 | tee "trufor_$1.log"
+  cp "results/fantasyid/trufor/$1/scores.csv" "/kaggle/working/trufor_$1_scores.csv"
+}
+if [ "$JPEG" = both ]; then
+  run equal 0 > /dev/null & run raw 1 > /dev/null &
+  while [ "$(jobs -r | wc -l)" -gt 0 ]; do sleep 300; tail -qn1 trufor_equal.log trufor_raw.log; done
+  wait
+else
+  run "$JPEG" 0
+fi
+ls -l /kaggle/working/trufor_*_scores.csv
+echo "== Done"
