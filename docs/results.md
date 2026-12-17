@@ -441,3 +441,30 @@ Forged caught at the new thresholds (old in brackets); supervised and hybrid see
 
 `bash scripts/export_demo_384.sh`. Thresholds at BPCER 5% on the fold-0 genuine captures the model never saw: portugal 1.717 (18 captures), turkiye 1.206. With so few captures the threshold is a rough estimate; it is meant for the demo, not as a reported operating point. Demo examples (Portuguese template): genuine 0.411 (not flagged); unseen-attack forgery 5.219 and face/name/date forgery 9.414 (flagged, top fields dob and doe); the former "missed" example now scores 2.689 and is flagged. A fold-0 digital_2 forgery with an evaluation score of 1.15 (below the threshold) replaces it as the missed example.
 
+## TruFor under this project's protocol (2026-12-17)
+
+Protocol pre-registered in `docs/decisions.md` (2026-12-16). Run on a Kaggle GPU (T4, full resolution, released weights, one condition per GPU, 8.4 h). All 3,284 raw and all 3,284 equalized images on Kaggle were byte-identical to the Mac copies the other models were evaluated on. `python -m src.evaluation.trufor_fantasyid_eval`; `results/fantasyid/trufor/comparison.json`. Differences: paired card bootstrap against field-aware PatchCore (384x576) and the hybrid (seed 42).
+
+| Attack | TruFor, equalized [95% CI] | TruFor, raw | Field-aware − TruFor [95% CI] | Hybrid − TruFor [95% CI] |
+| --- | --- | --- | --- | --- |
+| digital_1 | 0.983 [0.978, 0.988] | 0.985 | −0.111 [−0.135, −0.087] | +0.001 [−0.011, +0.011] |
+| digital_2 | 0.695 [0.680, 0.711] | 0.688 | +0.175 [+0.148, +0.199] | +0.291 [+0.273, +0.309] |
+| digital_3 | 0.996 [0.994, 0.998] | 0.993 | −0.232 [−0.261, −0.204] | −0.293 [−0.320, −0.264] |
+| facedancer | 0.639 [0.608, 0.673] | 0.613 | −0.169 [−0.217, −0.126] | +0.129 [+0.062, +0.193] |
+| textdiffuser | 0.999 [0.997, 1.000] | 0.999 | −0.025 [−0.042, −0.011] | −0.032 [−0.052, −0.016] |
+
+Error rates on the equalized images (APCER / BPCER):
+
+| Attack | At TruFor's 0.5 cut-off | At the cross-fitted threshold |
+| --- | --- | --- |
+| digital_1 | 0.000 / 0.596 | 0.065 / 0.066 |
+| digital_2 | 0.120 / 0.596 | 0.875 / 0.066 |
+| digital_3 | 0.000 / 0.596 | 0.015 / 0.066 |
+| facedancer | 0.207 / 0.610 | 0.960 / 0.017 |
+| textdiffuser | 0.000 / 0.610 | 0.013 / 0.017 |
+
+- The pre-registered expectation that TruFor's score would drop on equalized images is not confirmed: equalized and raw AUROC differ by at most 0.03. TruFor's high scores in the FantasyID paper (0.995 on its Attack-1, our digital_3; 0.999 on textdiffuser) are reproduced under our protocol and do not come from the compression difference.
+- TruFor is clearly better than every model of this project on the text attacks digital_1, digital_3 and textdiffuser. Field-aware PatchCore is better only on digital_2 (+0.175), and the hybrid on digital_2 and facedancer.
+- At TruFor's own 0.5 cut-off about 60% of the genuine captures are flagged, so the cut-off has to be calibrated; at the cross-fitted threshold its BPCER is 2-7%, and it then catches 98.5% of digital_3 and 98.7% of textdiffuser forgeries.
+- Consequence for the claims: the one-class field-aware model generalizes to unseen attacks better than the supervised baseline trained on this dataset, but not better than a general forensic detector trained on large external manipulation data. Its remaining advantages are that it needs no forged training data, localizes the suspicious field, and is better on digital_2.
+
