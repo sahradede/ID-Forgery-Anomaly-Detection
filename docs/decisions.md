@@ -200,3 +200,19 @@ overall but missed all 33 FaceDancer captures. The digital templates also had
 three extra false alarms. Next, rotate the outer test fold and perform selection
 and threshold calibration inside each training partition. Review per-attack
 recall, BPCER and field hits before exporting any new configuration.
+
+## 2026-12-26: Rotate the FantasyID holdout
+
+Before running the four remaining folds, keep the 384×576 protocol above.
+For outer fold i, validation is (i+1) mod 5 and the remaining three folds
+supply genuine memory. One inner validation split per outer fold. Use the same
+12 candidates, validation objective, exclusions and tie breaks. Fold 0 is
+the completed pilot, so report the remaining four folds separately too.
+
+Cache distances to genuine patches by reference fold, excluding the query
+card. Merge only the three permitted banks. Compute layouts, field moments
+and cutoffs within each split. Lock k and m per outer fold before evaluating
+its held-out scores. Pool all out-of-fold predictions once per image and report
+each attack with its matched genuine templates, localization and per-fold
+counts. Use the existing paired card bootstrap conditional on fitted models.
+Keep the demo fixed. This evaluates a selection procedure on familiar data.
