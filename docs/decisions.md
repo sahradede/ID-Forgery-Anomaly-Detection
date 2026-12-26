@@ -184,3 +184,10 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 - Reported (`src/evaluation/trufor_fantasyid_eval.py`): AUROC per attack type for both conditions; on `equal`, paired card-bootstrap differences field-aware − TruFor and hybrid − TruFor; APCER/BPCER at TruFor's 0.5 cut-off and at the cross-fitted threshold of 2026-12-16 (pooled over templates).
 - If full-resolution images do not run on the Mac (out of memory), the run stops and the protocol is revisited before any score is looked at.
 
+
+## 2026-12-26: Field-aware PatchCore hyperparameters
+
+- SIDTD esp_id (retrospective entry from the completed pilot). On the grouped training split, use five GroupKFold folds, pool out-of-fold scores and rank by recall at the 95th genuine percentile. Break ties by AUROC, then smaller k and m. Refit on genuine training templates and calibrate on genuine validation templates. Compare the locked setting and (1,1) on the existing test split.
+- FantasyID (before this run). Run the same 12 settings at 384x576 with JPEG equalization. k = 1, 3, 5, 9 nearest Euclidean distances averaged per patch. m = 1, 3, 5 largest patch scores averaged per field (cap at field size). Keep the maximum standardized field score. Refit field means and SD for each setting with all captures of the query card excluded.
+- Single grouped holdout on all 13 templates. Fit the memory and boxes using genuine cards in folds 2–4. Use fold 1 genuine captures per template for the 95th percentile, and select one shared setting on fold 1 digital_1 and digital_2 only. Rank by mean recall over those attacks, then mean AUROC against matching genuine templates, then smaller k and m. Include fold -1 attack-only cards according to their evaluation fold. Freeze the selection and thresholds before scoring fold 0. Report all five attacks separately with corresponding genuine captures. No tuning on digital_3, FaceDancer or TextDiffuser.
+- This is a development experiment. The earlier five-fold tests informed earlier design decisions. The single holdout uses less memory data and cannot be compared directly to the old five-fold numbers. Keep demo artifacts unchanged.
