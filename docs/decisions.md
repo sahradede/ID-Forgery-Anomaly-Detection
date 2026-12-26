@@ -191,3 +191,12 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 - FantasyID (before this run). Run the same 12 settings at 384x576 with JPEG equalization. k = 1, 3, 5, 9 nearest Euclidean distances averaged per patch. m = 1, 3, 5 largest patch scores averaged per field (cap at field size). Keep the maximum standardized field score. Refit field means and SD for each setting with all captures of the query card excluded.
 - Single grouped holdout on all 13 templates. Fit the memory and boxes using genuine cards in folds 2–4. Use fold 1 genuine captures per template for the 95th percentile, and select one shared setting on fold 1 digital_1 and digital_2 only. Rank by mean recall over those attacks, then mean AUROC against matching genuine templates, then smaller k and m. Include fold -1 attack-only cards according to their evaluation fold. Freeze the selection and thresholds before scoring fold 0. Report all five attacks separately with corresponding genuine captures. No tuning on digital_3, FaceDancer or TextDiffuser.
 - This is a development experiment. The earlier five-fold tests informed earlier design decisions. The single holdout uses less memory data and cannot be compared directly to the old five-fold numbers. Keep demo artifacts unchanged.
+
+### 2026-12-26: Deployment decision after the search
+
+Keep the current demo and the previous five-fold results unchanged. SIDTD esp_id
+(k=1, m=5) changed one decision. FantasyID (k=5, m=5) caught 32 more forgeries
+overall but missed all 33 FaceDancer captures. The digital templates also had
+three extra false alarms. Next, rotate the outer test fold and perform selection
+and threshold calibration inside each training partition. Review per-attack
+recall, BPCER and field hits before exporting any new configuration.

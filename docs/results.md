@@ -441,3 +441,72 @@ Forged caught at the new thresholds (old in brackets); supervised and hybrid see
 
 `bash scripts/export_demo_384.sh`. Thresholds at BPCER 5% on the fold-0 genuine captures the model never saw: portugal 1.717 (18 captures), turkiye 1.206. With so few captures the threshold is a rough estimate; it is meant for the demo, not as a reported operating point. Demo examples (Portuguese template): genuine 0.411 (not flagged); unseen-attack forgery 5.219 and face/name/date forgery 9.414 (flagged, top fields dob and doe); the former "missed" example now scores 2.689 and is flagged. A fold-0 digital_2 forgery with an evaluation score of 1.15 (below the threshold) replaces it as the missed example.
 
+
+## 2026-12-26: Field-aware PatchCore hyperparameter search
+
+Frozen WideResNet-50-2, full genuine memory, equalized JPEG inputs. At each patch,
+average the k smallest Euclidean distances. Within each field, average its m
+largest patch scores, then take the maximum standardized field score. The grid
+crosses k ∈ {1, 3, 5, 9} with m ∈ {1, 3, 5}. Fitting uses only genuine images.
+Selecting the pair uses labeled forgeries, so this stage is supervised.
+The search does not fine-tune the backbone. See `docs/decisions.md` for tie breaks.
+
+Intervals below are paired 95% percentile intervals for selected minus baseline,
+using 5,000 resamples of test groups or cards with seed 42. They condition on the
+fitted memory, chosen setting and calibration. A genuine 95th percentile on a
+small validation set does not guarantee 5% false alarms on new data.
+
+### SIDTD esp_id
+
+Five-fold GroupKFold across 64 linked training groups (70 genuine, 83 forged).
+At four false alarms on 70 genuine out-of-fold scores, detections increased
+from 36 to 43 of 83. The winner was k=1, m=5. After refitting, 10 separate
+genuine validation images set the thresholds.
+
+| Setting | Threshold | Test AUROC | AP | TP | FN | FP | TN | Recall | BPCER | Field hits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| k=1, m=1 | 1.91457 | 0.9296 | 0.9469 | 25 | 2 | 5 | 15 | 92.59% | 25% | 19/27 |
+| k=1, m=5 | 1.95875 | 0.9444 | 0.9620 | 25 | 2 | 4 | 16 | 92.59% | 20% | 19/27 |
+
+One genuine decision changed. Both detected 24/25 Inpaint & Rewrite and 1/2
+Crop & Replace. The AUROC difference was +0.0148 (95% interval −0.0115 to
++0.0455). This sample gives limited evidence for an improvement. Re-running
+the pilot reproduced its CSVs. Baseline AUROC matches the archived all-fields
+run and the largest absolute score difference is 0.000114.
+
+### FantasyID at 384×576
+
+One card-grouped split across 13 templates. Memory uses 531 genuine captures
+of 177 cards from folds 2–4. Fold 1 contributes 195 genuine and 270 forged
+captures (135 each for digital_1 and digital_2) from 65 cards. Each template
+has 9–24 genuine calibration images. Fold 0 contains 735 captures of 82 cards,
+including 207 genuine. Each attack is compared with genuine captures of its
+own templates, so the denominators overlap. These results describe a single
+development split and should be kept separate from the historical five-fold results.
+
+Validation selected k=5, m=5. On digital_1 and digital_2 together, detections
+rose from 169/270 (62.59%) to 190/270 (70.37%). Both settings flagged 14/195
+genuine captures across all templates. The grid reports 7.41% BPCER on the
+matching templates only. The runner saved the choice before scoring fold 0.
+
+Each pair below shows baseline → selected. Field hits count the highest-scoring
+field matching an altered region on all forged captures regardless of alarm.
+
+| Attack | AUROC | Detected | Recall | False alarms | Field hits |
+| --- | --- | --- | --- | --- | --- |
+| digital_1 | .8049 → .8069 | 89 → 100 / 141 | 63.12% → 70.92% | 30 → 33 / 141 | 133 → 126 |
+| digital_2 | .8010 → .8094 | 90 → 103 / 141 | 63.83% → 73.05% | 30 → 33 / 141 | 127 → 126 |
+| digital_3 | .7138 → .7223 | 78 → 86 / 180 | 43.33% → 47.78% | 30 → 33 / 141 | 128 → 129 |
+| FaceDancer | .4995 → .4871 | 3 → 0 / 33 | 9.09% → 0% | 5 → 0 / 66 | 15 → 15 |
+| TextDiffuser | .9288 → .9601 | 21 → 24 / 33 | 63.64% → 72.73% | 5 → 0 / 66 | 33 → 32 |
+
+Counting each capture once, recall increased from 281/528 (53.22%) to 313/528
+(59.28%), a gain of 6.06 percentage points (paired interval +2.44 to +10.08).
+False alarms fell from 35/207 to 33/207 (16.91% to 15.94%, difference interval
+−5.13 to +3.43 points). The digital attacks dominate the aggregate. On their
+templates false alarms increased to 23.40%. On FaceDancer the selected model
+missed every attack and ranked near chance. Field hits across all attacks fell
+from 436 to 428. These trade-offs rule out a general improvement claim.
+
+Reproduce with `bash scripts/run_field_hpo.sh`. Per-image scores, thresholds,
+rankings and checks are local under `results/hpo` and `results/logs`.

@@ -90,6 +90,9 @@ def check_fantasy(folder):
         q = val[val.label == 0].groupby('template')['s'+setting].quantile(.95)
         np.testing.assert_allclose(test.template.map(q), test[key+'_limit'])
         test[key+'_alarm'] = test[key] >= test[key+'_limit']
+    print('All captures, each counted once')
+    print(test.groupby('label')[['baseline_alarm', 'selected_alarm']].sum())
+    print(interval(test, 'card_id'))
     for attack in sorted(set(test.attack) - {'none'}):
         forged = test[test.attack == attack]
         real = test[(test.label == 0) & test.template.isin(forged.template)]
