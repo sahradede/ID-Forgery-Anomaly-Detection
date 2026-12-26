@@ -510,3 +510,36 @@ from 436 to 428. These trade-offs rule out a general improvement claim.
 
 Reproduce with `bash scripts/run_field_hpo.sh`. Per-image scores, thresholds,
 rankings and checks are local under `results/hpo` and `results/logs`.
+
+## FantasyID 384×576 grouped cross-validation
+
+Inner validation rotates one fold ahead of each outer test fold. Three genuine folds supply the memory. The new subset excludes pilot fold 0. The demo remains unchanged.
+
+| Scope | k,m | Attack | TP before → after | FP before → after | AUROC before → after | Field hits before → after |
+|---|---|---|---|---|---|---|
+| pooled | varies | all | 1262 → 1332 / 2351 | 133 → 132 / 933 | 0.7985 → 0.8116 | 1866 → 1893 |
+| pooled | varies | digital_1 | 377 → 410 / 633 | 96 → 104 / 633 | 0.8460 → 0.8581 | 582 → 587 |
+| pooled | varies | digital_2 | 414 → 436 / 633 | 96 → 104 / 633 | 0.8478 → 0.8579 | 571 → 576 |
+| pooled | varies | digital_3 | 329 → 344 / 786 | 96 → 104 / 633 | 0.7488 → 0.7574 | 537 → 554 |
+| pooled | varies | facedancer | 17 → 14 / 150 | 37 → 28 / 300 | 0.4872 → 0.4864 | 44 → 40 |
+| pooled | varies | textdiffuserft_bfei | 125 → 128 / 149 | 37 → 28 / 300 | 0.9592 → 0.9731 | 132 → 136 |
+| new | varies | all | 981 → 1019 / 1823 | 98 → 99 / 726 | 0.8099 → 0.8218 | 1430 → 1465 |
+| new | varies | digital_1 | 288 → 310 / 492 | 66 → 71 / 492 | 0.8583 → 0.8742 | 449 → 461 |
+| new | varies | digital_2 | 324 → 333 / 492 | 66 → 71 / 492 | 0.8629 → 0.8743 | 444 → 450 |
+| new | varies | digital_3 | 251 → 258 / 606 | 66 → 71 / 492 | 0.7604 → 0.7689 | 409 → 425 |
+| new | varies | facedancer | 14 → 14 / 117 | 32 → 28 / 234 | 0.4816 → 0.4839 | 29 → 25 |
+| new | varies | textdiffuserft_bfei | 104 → 104 / 116 | 32 → 28 / 234 | 0.9658 → 0.9764 | 99 → 104 |
+| 0 | 5,5 | all | 281 → 313 / 528 | 35 → 33 / 207 | 0.7608 → 0.7778 | 436 → 428 |
+| 1 | 1,5 | all | 289 → 286 / 501 | 30 → 27 / 195 | 0.7986 → 0.8204 | 395 → 411 |
+| 2 | 5,5 | all | 247 → 279 / 471 | 26 → 28 / 186 | 0.8064 → 0.8123 | 342 → 346 |
+| 3 | 1,5 | all | 246 → 242 / 437 | 24 → 27 / 174 | 0.8107 → 0.8197 | 344 → 353 |
+| 4 | 1,5 | all | 199 → 212 / 414 | 18 → 17 / 171 | 0.8262 → 0.8364 | 349 → 355 |
+
+Paired 95% card bootstrap intervals for absolute rate changes, conditional on fitted models. Attack rows may share genuine images.
+
+- pooled auc +0.0131 [+0.0076, +0.0189]
+- pooled recall +0.0298 [+0.0142, +0.0459]
+- pooled bpcer -0.0011 [-0.0171, +0.0152]
+- new auc +0.0119 [+0.0059, +0.0182]
+- new recall +0.0208 [+0.0049, +0.0373]
+- new bpcer +0.0014 [-0.0152, +0.0187]

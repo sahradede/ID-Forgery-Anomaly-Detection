@@ -49,3 +49,7 @@ Details: `docs/decisions.md` (decisions) and `docs/results.md` (numbers).
 | Few Crop & Replace test forgeries (30) | Pool across document types; report confidence intervals |
 | Training too slow on the laptop | Smaller models or Google Colab |
 | iOS work does not fit in time | Web demo as the product; iOS as an extension |
+
+## FantasyID grouped validation
+
+Five outer folds completed. Review per-attack results in docs/results.md before deployment.
