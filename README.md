@@ -46,3 +46,20 @@ The CPU runner overwrites its experiment CSVs and logs in `results/hpo/` and
 `grid.csv` for validation rankings, `selection.json` for the chosen pair and
 `test.csv` for the comparison against k=1, m=1. See the 2026-12-26 entries in
 `docs/decisions.md` and `docs/results.md` for the protocol and limitations.
+
+### FantasyID five-fold evaluation
+
+After the FantasyID setup above, run `bash scripts/run_fantasyid_cv.sh` from
+the project root. This rebuilds the per-fold distance cache, selects one
+setting per outer split using a rotating inner validation fold, and scores
+each card exactly once in the outer test. Leave several GB free for temporary
+features and distances. The cache in `results/cache/fantasyid_cv/` is disposable.
+The script regenerates it before each run. Keep the indexed rows unchanged
+between stages because cache arrays use row positions within each template.
+
+See `results/hpo/fantasyid_cv/` for the five validation grids, selected
+settings, test predictions, `metrics.csv` and paired intervals in `paired.csv`.
+Scope `pooled` includes all five folds. Scope `new` excludes the original pilot
+fold. The five numbered scopes are individual outer folds. Run
+`python -m src.evaluation.fantasyid_cv` to recheck saved predictions with the
+original data and annotations. The web demo is unaffected.
