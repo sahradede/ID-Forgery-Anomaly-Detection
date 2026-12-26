@@ -15,7 +15,7 @@
 | 5 | Methodology hardening: group bootstrap (done), JPEG double-compression control, baseline with 3-5 seeds, per-type threshold by cross-validation (open); freeze the field-aware method | Comparison table with honest intervals | Done |
 | 6 | Forged-region boxes for SIDTD from annotations; localization metric for heatmaps | **Gate:** is the one-class model adequate? If not, focus on the hybrid model | Planned |
 | 7 | Cross-dataset test (SIDTD to FantasyID), Turkish template 5-fold experiment, hybrid model | Generalization results | Planned |
-| 8 | Improvements and ablations (resolution, backbone layers, coreset ratio); best model into the product | Final model | Planned |
+| 8 | Improvements and ablations (resolution, backbone layers, coreset ratio), model selection for the product | Field scoring search completed on SIDTD esp_id and FantasyID on 2026-12-26. Repeat across grouped folds before changing the demo. | In progress |
 | 9 | iOS app: camera, document detection, Core ML live score | Live check on the phone | Planned |
 | 10 | iOS to server, heatmap view, Docker packaging, demo video | Working product | Planned |
 | 11 | Error analysis, report writing | Report draft | Planned |
@@ -49,3 +49,7 @@ Details: `docs/decisions.md` (decisions) and `docs/results.md` (numbers).
 | Few Crop & Replace test forgeries (30) | Pool across document types; report confidence intervals |
 | Training too slow on the laptop | Smaller models or Google Colab |
 | iOS work does not fit in time | Web demo as the product; iOS as an extension |
+
+## FantasyID grouped validation
+
+Five outer folds completed. Review per-attack results in docs/results.md before deployment.

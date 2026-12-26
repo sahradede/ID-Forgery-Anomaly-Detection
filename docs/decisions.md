@@ -186,3 +186,35 @@ Smoke tests on a 14-card subset of two templates only checked that the code runs
 - Outcome of the timing check (2026-12-16, no score looked at): on the Mac (MPS) one full-resolution image took about 1,400 s, so the 6,568 images would take months. The protocol stays as written (full resolution, released weights, both conditions); only the hardware changes: the run moves to a Kaggle GPU (`scripts/kaggle_trufor.sh`). The equalized images are rebuilt there with the same script and checked byte for byte against the Mac copies (`splits/fantasyid_eq_md5.csv`); the scores of the timing check are discarded.
 - Outcome (2026-12-17): run on Kaggle as planned; the expectation of a drop on equalized images was not confirmed (`docs/results.md`). TruFor outperforms the project's models on the text attacks. Any model that combines TruFor with field-aware PatchCore would be a new, separately pre-registered experiment; nothing is changed after seeing these numbers.
 
+
+## 2026-12-26: Field-aware PatchCore hyperparameters
+
+- SIDTD esp_id (retrospective entry from the completed pilot). On the grouped training split, use five GroupKFold folds, pool out-of-fold scores and rank by recall at the 95th genuine percentile. Break ties by AUROC, then smaller k and m. Refit on genuine training templates and calibrate on genuine validation templates. Compare the locked setting and (1,1) on the existing test split.
+- FantasyID (before this run). Run the same 12 settings at 384x576 with JPEG equalization. k = 1, 3, 5, 9 nearest Euclidean distances averaged per patch. m = 1, 3, 5 largest patch scores averaged per field (cap at field size). Keep the maximum standardized field score. Refit field means and SD for each setting with all captures of the query card excluded.
+- Single grouped holdout on all 13 templates. Fit the memory and boxes using genuine cards in folds 2–4. Use fold 1 genuine captures per template for the 95th percentile, and select one shared setting on fold 1 digital_1 and digital_2 only. Rank by mean recall over those attacks, then mean AUROC against matching genuine templates, then smaller k and m. Include fold -1 attack-only cards according to their evaluation fold. Freeze the selection and thresholds before scoring fold 0. Report all five attacks separately with corresponding genuine captures. No tuning on digital_3, FaceDancer or TextDiffuser.
+- This is a development experiment. The earlier five-fold tests informed earlier design decisions. The single holdout uses less memory data and cannot be compared directly to the old five-fold numbers. Keep demo artifacts unchanged.
+
+### 2026-12-26: Deployment decision after the search
+
+Keep the current demo and the previous five-fold results unchanged. SIDTD esp_id
+(k=1, m=5) changed one decision. FantasyID (k=5, m=5) caught 32 more forgeries
+overall but missed all 33 FaceDancer captures. The digital templates also had
+three extra false alarms. Next, rotate the outer test fold and perform selection
+and threshold calibration inside each training partition. Review per-attack
+recall, BPCER and field hits before exporting any new configuration.
+
+## 2026-12-26: Rotate the FantasyID holdout
+
+Before running the four remaining folds, keep the 384×576 protocol above.
+For outer fold i, validation is (i+1) mod 5 and the remaining three folds
+supply genuine memory. One inner validation split per outer fold. Use the same
+12 candidates, validation objective, exclusions and tie breaks. Fold 0 is
+the completed pilot, so report the remaining four folds separately too.
+
+Cache distances to genuine patches by reference fold, excluding the query
+card. Merge only the three permitted banks. Compute layouts, field moments
+and cutoffs within each split. Lock k and m per outer fold before evaluating
+its held-out scores. Pool all out-of-fold predictions once per image and report
+each attack with its matched genuine templates, localization and per-fold
+counts. Use the existing paired card bootstrap conditional on fitted models.
+Keep the demo fixed. This evaluates a selection procedure on familiar data.

@@ -468,3 +468,104 @@ Error rates on the equalized images (APCER / BPCER):
 - At TruFor's own 0.5 cut-off about 60% of the genuine captures are flagged, so the cut-off has to be calibrated; at the cross-fitted threshold its BPCER is 2-7%, and it then catches 98.5% of digital_3 and 98.7% of textdiffuser forgeries.
 - Consequence for the claims: the one-class field-aware model generalizes to unseen attacks better than the supervised baseline trained on this dataset, but not better than a general forensic detector trained on large external manipulation data. Its remaining advantages are that it needs no forged training data, localizes the suspicious field, and is better on digital_2.
 
+## 2026-12-26: Field-aware PatchCore hyperparameter search
+
+Frozen WideResNet-50-2, full genuine memory, equalized JPEG inputs. At each patch,
+average the k smallest Euclidean distances. Within each field, average its m
+largest patch scores, then take the maximum standardized field score. The grid
+crosses k ∈ {1, 3, 5, 9} with m ∈ {1, 3, 5}. Fitting uses only genuine images.
+Selecting the pair uses labeled forgeries, so this stage is supervised.
+The search does not fine-tune the backbone. See `docs/decisions.md` for tie breaks.
+
+Intervals below are paired 95% percentile intervals for selected minus baseline,
+using 5,000 resamples of test groups or cards with seed 42. They condition on the
+fitted memory, chosen setting and calibration. A genuine 95th percentile on a
+small validation set does not guarantee 5% false alarms on new data.
+
+### SIDTD esp_id
+
+Five-fold GroupKFold across 64 linked training groups (70 genuine, 83 forged).
+At four false alarms on 70 genuine out-of-fold scores, detections increased
+from 36 to 43 of 83. The winner was k=1, m=5. After refitting, 10 separate
+genuine validation images set the thresholds.
+
+| Setting | Threshold | Test AUROC | AP | TP | FN | FP | TN | Recall | BPCER | Field hits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| k=1, m=1 | 1.91457 | 0.9296 | 0.9469 | 25 | 2 | 5 | 15 | 92.59% | 25% | 19/27 |
+| k=1, m=5 | 1.95875 | 0.9444 | 0.9620 | 25 | 2 | 4 | 16 | 92.59% | 20% | 19/27 |
+
+One genuine decision changed. Both detected 24/25 Inpaint & Rewrite and 1/2
+Crop & Replace. The AUROC difference was +0.0148 (95% interval −0.0115 to
++0.0455). This sample gives limited evidence for an improvement. Re-running
+the pilot reproduced its CSVs. Baseline AUROC matches the archived all-fields
+run and the largest absolute score difference is 0.000114.
+
+### FantasyID at 384×576
+
+One card-grouped split across 13 templates. Memory uses 531 genuine captures
+of 177 cards from folds 2–4. Fold 1 contributes 195 genuine and 270 forged
+captures (135 each for digital_1 and digital_2) from 65 cards. Each template
+has 9–24 genuine calibration images. Fold 0 contains 735 captures of 82 cards,
+including 207 genuine. Each attack is compared with genuine captures of its
+own templates, so the denominators overlap. These results describe a single
+development split and should be kept separate from the historical five-fold results.
+
+Validation selected k=5, m=5. On digital_1 and digital_2 together, detections
+rose from 169/270 (62.59%) to 190/270 (70.37%). Both settings flagged 14/195
+genuine captures across all templates. The grid reports 7.41% BPCER on the
+matching templates only. The runner saved the choice before scoring fold 0.
+
+Each pair below shows baseline → selected. Field hits count the highest-scoring
+field matching an altered region on all forged captures regardless of alarm.
+
+| Attack | AUROC | Detected | Recall | False alarms | Field hits |
+| --- | --- | --- | --- | --- | --- |
+| digital_1 | .8049 → .8069 | 89 → 100 / 141 | 63.12% → 70.92% | 30 → 33 / 141 | 133 → 126 |
+| digital_2 | .8010 → .8094 | 90 → 103 / 141 | 63.83% → 73.05% | 30 → 33 / 141 | 127 → 126 |
+| digital_3 | .7138 → .7223 | 78 → 86 / 180 | 43.33% → 47.78% | 30 → 33 / 141 | 128 → 129 |
+| FaceDancer | .4995 → .4871 | 3 → 0 / 33 | 9.09% → 0% | 5 → 0 / 66 | 15 → 15 |
+| TextDiffuser | .9288 → .9601 | 21 → 24 / 33 | 63.64% → 72.73% | 5 → 0 / 66 | 33 → 32 |
+
+Counting each capture once, recall increased from 281/528 (53.22%) to 313/528
+(59.28%), a gain of 6.06 percentage points (paired interval +2.44 to +10.08).
+False alarms fell from 35/207 to 33/207 (16.91% to 15.94%, difference interval
+−5.13 to +3.43 points). The digital attacks dominate the aggregate. On their
+templates false alarms increased to 23.40%. On FaceDancer the selected model
+missed every attack and ranked near chance. Field hits across all attacks fell
+from 436 to 428. These trade-offs rule out a general improvement claim.
+
+Reproduce with `bash scripts/run_field_hpo.sh`. Per-image scores, thresholds,
+rankings and checks are local under `results/hpo` and `results/logs`.
+
+## FantasyID 384×576 grouped cross-validation
+
+Inner validation rotates one fold ahead of each outer test fold. Three genuine folds supply the memory. The new subset excludes pilot fold 0. The demo remains unchanged.
+
+| Scope | k,m | Attack | TP before → after | FP before → after | AUROC before → after | Field hits before → after |
+|---|---|---|---|---|---|---|
+| pooled | varies | all | 1262 → 1332 / 2351 | 133 → 132 / 933 | 0.7985 → 0.8116 | 1866 → 1893 |
+| pooled | varies | digital_1 | 377 → 410 / 633 | 96 → 104 / 633 | 0.8460 → 0.8581 | 582 → 587 |
+| pooled | varies | digital_2 | 414 → 436 / 633 | 96 → 104 / 633 | 0.8478 → 0.8579 | 571 → 576 |
+| pooled | varies | digital_3 | 329 → 344 / 786 | 96 → 104 / 633 | 0.7488 → 0.7574 | 537 → 554 |
+| pooled | varies | facedancer | 17 → 14 / 150 | 37 → 28 / 300 | 0.4872 → 0.4864 | 44 → 40 |
+| pooled | varies | textdiffuserft_bfei | 125 → 128 / 149 | 37 → 28 / 300 | 0.9592 → 0.9731 | 132 → 136 |
+| new | varies | all | 981 → 1019 / 1823 | 98 → 99 / 726 | 0.8099 → 0.8218 | 1430 → 1465 |
+| new | varies | digital_1 | 288 → 310 / 492 | 66 → 71 / 492 | 0.8583 → 0.8742 | 449 → 461 |
+| new | varies | digital_2 | 324 → 333 / 492 | 66 → 71 / 492 | 0.8629 → 0.8743 | 444 → 450 |
+| new | varies | digital_3 | 251 → 258 / 606 | 66 → 71 / 492 | 0.7604 → 0.7689 | 409 → 425 |
+| new | varies | facedancer | 14 → 14 / 117 | 32 → 28 / 234 | 0.4816 → 0.4839 | 29 → 25 |
+| new | varies | textdiffuserft_bfei | 104 → 104 / 116 | 32 → 28 / 234 | 0.9658 → 0.9764 | 99 → 104 |
+| 0 | 5,5 | all | 281 → 313 / 528 | 35 → 33 / 207 | 0.7608 → 0.7778 | 436 → 428 |
+| 1 | 1,5 | all | 289 → 286 / 501 | 30 → 27 / 195 | 0.7986 → 0.8204 | 395 → 411 |
+| 2 | 5,5 | all | 247 → 279 / 471 | 26 → 28 / 186 | 0.8064 → 0.8123 | 342 → 346 |
+| 3 | 1,5 | all | 246 → 242 / 437 | 24 → 27 / 174 | 0.8107 → 0.8197 | 344 → 353 |
+| 4 | 1,5 | all | 199 → 212 / 414 | 18 → 17 / 171 | 0.8262 → 0.8364 | 349 → 355 |
+
+Paired 95% card bootstrap intervals for absolute rate changes, conditional on fitted models. Attack rows may share genuine images.
+
+- pooled auc +0.0131 [+0.0076, +0.0189]
+- pooled recall +0.0298 [+0.0142, +0.0459]
+- pooled bpcer -0.0011 [-0.0171, +0.0152]
+- new auc +0.0119 [+0.0059, +0.0182]
+- new recall +0.0208 [+0.0049, +0.0373]
+- new bpcer +0.0014 [-0.0152, +0.0187]
