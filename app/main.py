@@ -60,7 +60,7 @@ def doc_types() -> dict:
 @app.get("/api/gallery")
 def examples() -> dict:
     """The examples without the answer, which is only sent on request."""
-    return {"items": [{"id": i["id"], "group": i["group"]} for i in gallery().values()]}
+    return {"items": [{"id": i["id"], "doc_type": i["doc_type"]} for i in gallery().values()]}
 
 
 @app.get("/api/gallery/{item_id}/image")

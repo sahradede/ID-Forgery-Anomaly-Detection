@@ -17,18 +17,19 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "data" / "idnet_demo"
 ARCHIVE = "https://zenodo.org/records/{record}/files/{name}.zip?download=1"
-RECORDS = {"SVK": 13852734}
+RECORDS = {"GRC": 13854938, "AZE": 13852263, "SVK": 13852734}
 FORGERIES = {"rewritten": "fraud5_inpaint_and_rewrite",    # one value erased and written in another typeface
              "identity": "fraud1_copy_and_move",           # all text replaced by another identity
              "photo": "fraud3_face_replacement"}           # portrait of another person
-IDENTITY_FIELDS = ["surname", "given_name", "birthday", "personal_num", "card_num", "issue_date", "expire_date"]
 SPLITS = {"reference": 60, "threshold": 60, "test": 40}
 SEED = 2026
+MAX_WIDTH = 1400
 
 
 class RemoteFile(io.RawIOBase):
@@ -79,7 +80,14 @@ def open_archive(name: str, buffer: int = 1 << 18) -> zipfile.ZipFile:
     return zipfile.ZipFile(io.BufferedReader(RemoteFile(url), buffer))
 
 
-def fetch(name: str = "SVK", workers: int = 4) -> list[dict]:
+def changed_fields(genuine: Path, forged: Path, boxes: dict) -> list[str]:
+    """Fields whose pixels differ between a card and its forgery."""
+    a, b = (np.asarray(Image.open(p).convert("L"), dtype=float) for p in (genuine, forged))
+    difference = np.abs(a - b)
+    return [f for f, (x0, y0, x1, y1) in boxes.items() if difference[y0:y1, x0:x1].mean() > 8]
+
+
+def fetch(name: str, workers: int = 4) -> list[dict]:
     """Download the demo part of one card type; returns one row per image. Finished images are kept.
 
     Cards are drawn at random, one split per card. Genuine cards and two of the forgeries are PNG files in
@@ -93,7 +101,7 @@ def fetch(name: str = "SVK", workers: int = 4) -> list[dict]:
         rows = json.loads(index.read_text(encoding="utf-8"))
         if all((folder / row["image"]).exists() for row in rows):
             return rows
-    print("Downloading the example cards (about 40 MB); finished images are kept", flush=True)
+    print(f"{name}: downloading 280 example images; finished images are kept", flush=True)
     archive = open_archive(name, 1 << 20)
     members = [n for n in archive.namelist() if n.endswith((".png", ".jpg"))]
     genuine = {Path(n).stem: n for n in members if "/positive/" in n}
@@ -109,24 +117,26 @@ def fetch(name: str = "SVK", workers: int = 4) -> list[dict]:
     cards = sorted(set(genuine) & set(fields) & set(rewritten) & set.intersection(*(set(f) for f in forged.values())))
     chosen = random.Random(SEED).sample(cards, sum(SPLITS.values()))
 
+    sample = Image.open(io.BytesIO(archive.read(next(iter(forged["rewritten"].values())))))
+    tables, scale = sample.quantization, min(1.0, MAX_WIDTH / sample.width)
+
     rows, start = [], 0
     for split, count in SPLITS.items():
         for card in chosen[start:start + count]:
             boxes = {f: v["bbox"] for f, v in fields[card].items() if isinstance(v, dict) and len(v.get("bbox") or []) == 4}
+            target = rewritten[card]["src"]["bbox"]
+            rewritten_fields = [f for f, box in boxes.items() if box == target]
+            boxes = {f: [round(v * scale) for v in box] for f, box in boxes.items()}
             row = {"card": card, "split": split, "kind": "genuine", "member": genuine[card],
                    "image": f"{card}_genuine.jpg", "boxes": boxes, "edited": []}
             rows.append(row)
             if split != "test":
                 continue
-            target = rewritten[card]["src"]["bbox"]
-            edited = {"rewritten": [f for f, box in boxes.items() if box == target], "photo": ["face"],
-                      "identity": [f for f in IDENTITY_FIELDS if f in boxes]}
+            edited = {"rewritten": rewritten_fields,
+                      "photo": [f for f in boxes if f in ("face", "ghostimg")], "identity": []}  # identity: see below
             rows += [{**row, "kind": kind, "member": forged[kind][card], "image": f"{card}_{kind}.jpg",
                       "edited": edited[kind]} for kind in FORGERIES]
         start += count
-
-    sample = Image.open(io.BytesIO(archive.read(next(iter(forged["rewritten"].values())))))
-    tables = sample.quantization
 
     def save(part: list[dict]) -> None:
         remote = open_archive(name)
@@ -135,12 +145,18 @@ def fetch(name: str = "SVK", workers: int = 4) -> list[dict]:
             if path.exists():
                 continue
             data = remote.read(row["member"])
-            if row["member"].endswith(".jpg"):
+            image = Image.open(io.BytesIO(data))
+            if image.width <= MAX_WIDTH and row["member"].endswith(".jpg"):
                 path.write_bytes(data)
-            else:
-                Image.open(io.BytesIO(data)).convert("RGB").save(path, "JPEG", qtables=tables, subsampling="4:2:0")
+                continue
+            if image.width > MAX_WIDTH:  # the scan is far larger than the model input; same step for all kinds
+                image = image.resize((MAX_WIDTH, round(image.height * MAX_WIDTH / image.width)), Image.LANCZOS)
+            image.convert("RGB").save(path, "JPEG", qtables=tables, subsampling="4:2:0")
 
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(save, [rows[i::workers] for i in range(workers)]))
+    for row in rows:
+        if row["kind"] == "identity":
+            row["edited"] = changed_fields(folder / f"{row['card']}_genuine.jpg", folder / row["image"], row["boxes"])
     index.write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return rows

@@ -21,7 +21,7 @@ uv pip install -r requirements.txt
 
 ## Web demo
 ```bash
-bash scripts/setup_demo.sh   # once: fetches about 40 MB of IDNet and fits the demo model
+bash scripts/setup_demo.sh   # once: fetches a small part of IDNet and fits the demo models
 bash scripts/run_demo.sh     # opens http://127.0.0.1:8000
 ```
 The example cards come from IDNet, a public set of synthetic identity documents. They show how the

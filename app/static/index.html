@@ -95,7 +95,7 @@
 </main>
 <script>
 const T = {
-  en: { title: "ID forgery check", lang: "Türkçe", idnet: "Example cards",
+  en: { title: "ID forgery check", lang: "Türkçe", 
         upload: "Your own image", uploadNote: "Flat, cropped image of a document of the chosen type.", check: "Check", checking: "Checking…",
         reveal: "Show the answer", original: "Show the original", edited: "Show the edited card", scores: "Score per field",
         bad: "Suspicious", ok: "No anomaly found", where: "Suspicious field:", empty: "Choose a card and press Check.",
@@ -103,7 +103,7 @@ const T = {
         genuine: "This card is genuine; nothing was changed.", rewritten: "This card is forged. Rewritten field:", identity: "This card is forged. All personal details were replaced with those of another person.", photo: "This card is forged. The photo was replaced with that of another person.", source: "Cards: IDNet, a public research dataset. People and details are synthetic.", example: "Example",
         missed: "The model missed it.", alarm: "The model raised a false alarm.", wrongField: "The model pointed to another field.",
         none: "No demo cards found. Run: bash scripts/setup_demo.sh" },
-  tr: { title: "Kimlik sahteciliği kontrolü", lang: "English", idnet: "Örnek kartlar",
+  tr: { title: "Kimlik sahteciliği kontrolü", lang: "English", 
         upload: "Kendi görüntün", uploadNote: "Seçilen türden bir belgenin düz ve kenarlarından kırpılmış görüntüsü.", check: "Kontrol et", checking: "Kontrol ediliyor…",
         reveal: "Cevabı göster", original: "Orijinalini göster", edited: "Değiştirilmiş kartı göster", scores: "Alan skorları",
         bad: "Şüpheli", ok: "Anormallik bulunmadı", where: "Şüpheli alan:", empty: "Bir kart seç ve “Kontrol et” düğmesine bas.",
@@ -115,25 +115,33 @@ const T = {
 const FIELDS = {
   face: ["Photo", "Fotoğraf"], surname: ["Surname", "Soyadı"], given_name: ["Given name", "Adı"], name: ["Name", "Ad"],
   birthday: ["Date of birth", "Doğum tarihi"], dob: ["Date of birth", "Doğum tarihi"], birth_date: ["Date of birth", "Doğum tarihi"],
-  gender: ["Sex", "Cinsiyet"], country_code: ["Nationality", "Uyruk"], personal_num: ["Personal no", "Kişi no"], card_num: ["Card no", "Kart no"],
+  gender: ["Sex", "Cinsiyet"], country_code: ["Country code", "Ülke kodu"], personal_num: ["Personal no", "Kişi no"], card_num: ["Card no", "Kart no"],
+  surname_aze: ["Surname (local)", "Soyadı (yerel)"], surname_en: ["Surname", "Soyadı"], given_name_aze: ["Given name (local)", "Adı (yerel)"], given_name_en: ["Given name", "Adı"],
+  surname_greek: ["Surname (Greek)", "Soyadı (Yunanca)"], surname_english: ["Surname", "Soyadı"], given_name_greek: ["Given name (Greek)", "Adı (Yunanca)"],
+  given_name_english: ["Given name", "Adı"], place_of_birth: ["Place of birth", "Doğum yeri"], place_of_birth_greek: ["Place of birth (Greek)", "Doğum yeri (Yunanca)"],
+  place_of_birth_english: ["Place of birth", "Doğum yeri"], country: ["Nationality", "Uyruk"], country_code_constant: ["Country code (right)", "Ülke kodu (sağ)"],
+  type: ["Type", "Tür"], height: ["Height", "Boy"], ghostimg: ["Small photo", "Küçük fotoğraf"], expire_date_alt: ["Expiry (small)", "Geçerlilik (küçük)"],
+  issue_authority_line1: ["Issued by", "Veren makam"], issue_authority_line2: ["Issued by (English)", "Veren makam (İngilizce)"],
   issue_date: ["Date of issue", "Veriliş tarihi"], doi: ["Date of issue", "Veriliş tarihi"], issue_authority: ["Issued by", "Veren makam"],
   expire_date: ["Date of expiry", "Son geçerlilik"], doe: ["Date of expiry", "Son geçerlilik"], expiry_date: ["Date of expiry", "Son geçerlilik"],
 };
-const TYPES = { idnet_svk: ["Slovak identity card", "Slovakya kimlik kartı"], fantasyid_portugal: ["FantasyID, Portuguese design", "FantasyID, Portekiz tasarımı"],
+const TYPES = { idnet_grc: ["Greek passport", "Yunanistan pasaportu"], idnet_aze: ["Azerbaijani passport", "Azerbaycan pasaportu"],
+                idnet_svk: ["Slovak identity card", "Slovakya kimlik kartı"], fantasyid_portugal: ["FantasyID, Portuguese design", "FantasyID, Portekiz tasarımı"],
                 fantasyid_turkiye: ["FantasyID, Turkish design", "FantasyID, Türkçe tasarım"], esp_id: ["SIDTD, Spanish design", "SIDTD, İspanya tasarımı"] };
 const $ = (id) => document.getElementById(id);
 let lang = (localStorage.getItem("lang") || navigator.language || "en").startsWith("tr") ? "tr" : "en";
 let items = [], current = null, result = null, answer = null, showOriginal = false, run = 0;
 
 const t = (key) => T[lang][key];
+const typeName = (d) => TYPES[d][lang === "tr" ? 1 : 0];
 const fieldName = (f) => (FIELDS[f] ? FIELDS[f][lang === "tr" ? 1 : 0] : f.replaceAll("_", " "));
 
 function buildGallery() {
-  $("gallery").replaceChildren(...["idnet"].filter((g) => items.some((i) => i.group === g)).map((group) => {
+  $("gallery").replaceChildren(...[...new Set(items.map((i) => i.doc_type))].map((type) => {
     const box = document.createElement("div");
     box.className = "group";
-    box.innerHTML = `<h2 data-t="${group}"></h2><div class="thumbs"></div>`;
-    items.filter((i) => i.group === group).forEach((item, n) => {
+    box.innerHTML = `<h2 data-type="${type}"></h2><div class="thumbs"></div>`;
+    items.filter((i) => i.doc_type === type).forEach((item, n) => {
       const b = document.createElement("button");
       b.className = "thumb"; b.type = "button"; b.dataset.id = item.id; b.dataset.n = n + 1;
       b.innerHTML = `<img src="/api/gallery/${item.id}/image" alt=""><span>${n + 1}</span>`;
@@ -159,7 +167,7 @@ function render() {
     b.setAttribute("aria-pressed", current?.id === b.dataset.id);
     b.setAttribute("aria-label", `${t("example")} ${b.dataset.n}`);
   });
-  for (const o of $("doc-type").options) o.textContent = TYPES[o.value]?.[lang === "tr" ? 1 : 0] ?? o.value;
+  document.querySelectorAll("[data-type]").forEach((el) => { el.textContent = typeName(el.dataset.type); });
   $("lang").textContent = t("lang");
   $("doc").hidden = !current;
   $("check").disabled = !current;
@@ -231,7 +239,7 @@ $("file").onchange = () => {
 
 (async () => {
   const [types, list] = await Promise.all(["/api/doc-types", "/api/gallery"].map((u) => fetch(u).then((r) => r.json())));
-  $("doc-type").innerHTML = Object.keys(TYPES).filter((d) => types.doc_types.includes(d)).map((d) => `<option value="${d}">${d}</option>`).join("");
+  $("doc-type").innerHTML = Object.keys(TYPES).filter((d) => types.doc_types.includes(d)).map((d) => `<option value="${d}" data-type="${d}"></option>`).join("");
   items = list.items;
   buildGallery();
   render();

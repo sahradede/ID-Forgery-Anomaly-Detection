@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare the web demo once: fetch about 40 MB of IDNet from Zenodo and fit the demo model on its genuine cards.
+# Prepare the web demo once: fetch a small part of IDNet from Zenodo and fit one demo model per type.
 # Afterwards start the demo with:  bash scripts/run_demo.sh
 # Usage (project root):  bash scripts/setup_demo.sh
 set -euo pipefail
