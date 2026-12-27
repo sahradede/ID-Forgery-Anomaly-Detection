@@ -17,6 +17,7 @@ results/artifacts/field_patchcore_phone/demo_ardenya.pt.
 """
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -147,6 +148,8 @@ def write_gallery(test: pd.DataFrame) -> None:
     """
     plan = ["genuine", "birth_date", "identity_no", "genuine", "document_no", "genuine", "surname", "photo"]
     genuine = test[test["label"] == 0].set_index("card")["image"]
+    false_alarms = test[(test["label"] == 0) & test["flagged"]]["card"]  # an edit of these would be flagged anyway
+    test = test[~test["card"].isin(false_alarms)]
     used, items = set(), []
     for kind in plan:
         rows = test[(test["field"] == ("" if kind == "genuine" else kind)) & ~test["card"].isin(used)]
@@ -174,6 +177,11 @@ def write_gallery(test: pd.DataFrame) -> None:
 
 @torch.no_grad()
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--gallery-only", action="store_true", help="choose the examples again from the saved scores")
+    if parser.parse_args().gallery_only:
+        write_gallery(pd.read_csv(OUT / "test_scores.csv", keep_default_na=False))
+        return
     index = build_images()
     print(index.groupby(["split", "label"]).size().to_string(), flush=True)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")

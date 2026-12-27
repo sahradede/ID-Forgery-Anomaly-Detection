@@ -100,7 +100,7 @@ const T = {
         bad: "Suspicious", ok: "No anomaly found", where: "Suspicious field:", empty: "Choose a card and press Check.",
         note: "How unusual each field is compared with the same field on genuine cards. The black line is the threshold.",
         genuine: "This card is genuine; nothing was changed.", forged: "This card was edited. Changed:", example: "Example",
-        missed: "The model missed it.", alarm: "The model raised a false alarm.",
+        missed: "The model missed it.", alarm: "The model raised a false alarm.", wrongField: "The model pointed to another field.",
         none: "No demo cards found. Run: bash scripts/setup_demo.sh" },
   tr: { title: "Kimlik sahteciliği kontrolü", lang: "English", demo: "Demo kartları (kurgusal ülke)", fantasyid: "Araştırma verisi (FantasyID)",
         upload: "Kendi görüntün", uploadNote: "Seçilen türden bir belgenin düz ve kenarlarından kırpılmış görüntüsü.", check: "Kontrol et", checking: "Kontrol ediliyor…",
@@ -108,7 +108,7 @@ const T = {
         bad: "Şüpheli", ok: "Anormallik bulunmadı", where: "Şüpheli alan:", empty: "Bir kart seç ve “Kontrol et” düğmesine bas.",
         note: "Her alanın, gerçek kartlardaki aynı alana göre ne kadar sıra dışı olduğu. Siyah çizgi eşiği gösterir.",
         genuine: "Bu kart gerçek, hiçbir yeri değiştirilmedi.", forged: "Bu kart değiştirildi. Değişen yer:", example: "Örnek",
-        missed: "Model bunu kaçırdı.", alarm: "Model yanlış alarm verdi.",
+        missed: "Model bunu kaçırdı.", alarm: "Model yanlış alarm verdi.", wrongField: "Model başka bir alanı gösterdi.",
         none: "Demo kartları bulunamadı. Çalıştır: bash scripts/setup_demo.sh" },
 };
 const FIELDS = {
@@ -171,7 +171,9 @@ function render() {
   $("original").textContent = t(showOriginal ? "edited" : "original");
   $("answer").hidden = !answer;
   if (answer) {
-    const wrong = answer.forged === result.suspicious ? "" : " " + t(answer.forged ? "missed" : "alarm");
+    const problem = answer.forged !== result.suspicious ? (answer.forged ? "missed" : "alarm")
+      : answer.forged && !answer.fields.includes(result.top_field) ? "wrongField" : "";
+    const wrong = problem && " " + t(problem);
     $("answer").textContent = (answer.forged ? `${t("forged")} ${answer.fields.map(fieldName).join(", ")}.` : t("genuine")) + wrong;
   }
 
