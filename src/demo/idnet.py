@@ -92,7 +92,8 @@ def fetch(name: str, workers: int = 4) -> list[dict]:
 
     Cards are drawn at random, one split per card. Genuine cards and two of the forgeries are PNG files in
     IDNet and the third is JPEG, so every PNG is saved once as JPEG with the tables of that forgery:
-    otherwise the file history, and not the edit, could separate the classes.
+    otherwise the file history, and not the edit, could separate the classes. The edited field is noted
+    for the rewritten cards; for the other forgeries it is found with changed_fields.
     """
     folder = OUT / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -119,6 +120,9 @@ def fetch(name: str, workers: int = 4) -> list[dict]:
 
     sample = Image.open(io.BytesIO(archive.read(next(iter(forged["rewritten"].values())))))
     tables, scale = sample.quantization, min(1.0, MAX_WIDTH / sample.width)
+    # Large scans are reduced. The JPEG forgeries would then be compressed before and after that step and the
+    # PNG cards only after it, a difference that has nothing to do with the edit, so they are not used there.
+    kinds = [kind for kind in FORGERIES if scale == 1 or not next(iter(forged[kind].values())).endswith(".jpg")]
 
     rows, start = [], 0
     for split, count in SPLITS.items():
@@ -132,10 +136,8 @@ def fetch(name: str, workers: int = 4) -> list[dict]:
             rows.append(row)
             if split != "test":
                 continue
-            edited = {"rewritten": rewritten_fields,
-                      "photo": [f for f in boxes if f in ("face", "ghostimg")], "identity": []}  # identity: see below
             rows += [{**row, "kind": kind, "member": forged[kind][card], "image": f"{card}_{kind}.jpg",
-                      "edited": edited[kind]} for kind in FORGERIES]
+                      "edited": rewritten_fields if kind == "rewritten" else []} for kind in kinds]
         start += count
 
     def save(part: list[dict]) -> None:
@@ -145,18 +147,15 @@ def fetch(name: str, workers: int = 4) -> list[dict]:
             if path.exists():
                 continue
             data = remote.read(row["member"])
-            image = Image.open(io.BytesIO(data))
-            if image.width <= MAX_WIDTH and row["member"].endswith(".jpg"):
+            if row["member"].endswith(".jpg"):
                 path.write_bytes(data)
                 continue
-            if image.width > MAX_WIDTH:  # the scan is far larger than the model input; same step for all kinds
-                image = image.resize((MAX_WIDTH, round(image.height * MAX_WIDTH / image.width)), Image.LANCZOS)
-            image.convert("RGB").save(path, "JPEG", qtables=tables, subsampling="4:2:0")
+            image = Image.open(io.BytesIO(data)).convert("RGB")
+            if scale < 1:
+                image = image.resize((MAX_WIDTH, round(image.height * scale)), Image.LANCZOS)
+            image.save(path, "JPEG", qtables=tables, subsampling="4:2:0")
 
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(save, [rows[i::workers] for i in range(workers)]))
-    for row in rows:
-        if row["kind"] == "identity":
-            row["edited"] = changed_fields(folder / f"{row['card']}_genuine.jpg", folder / row["image"], row["boxes"])
     index.write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return rows

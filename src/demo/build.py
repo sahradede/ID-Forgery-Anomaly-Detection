@@ -23,15 +23,26 @@ from PIL import Image
 from torch.utils.data import DataLoader
 
 from src.data.datasets import default_transform
-from src.demo.idnet import OUT, fetch
+from src.demo.idnet import OUT, changed_fields, fetch
 from src.evaluation.metrics import threshold_for_bpcer
 from src.inference.predictor import ARTIFACT_DIRS, match_training_compression
 from src.models.field_patchcore import field_scores, nn_maps, to_map_boxes
 from src.models.patchcore import PatchFeatures
 
 # order of the examples on the page, different per type so that the position does not give the answer away
-EXAMPLES = {"GRC": ["genuine", "rewritten", "photo", "identity"], "AZE": ["identity", "genuine", "rewritten", "photo"],
+EXAMPLES = {"GRC": ["genuine", "rewritten", "photo", "identity"], "AZE": ["identity", "genuine", "photo", "genuine"],
             "SVK": ["rewritten", "photo", "genuine", "identity"]}
+# Printed identically on every card of a type. Their leave-one-out spread is almost zero, so the smallest
+# difference between two files would count as an anomaly. They say nothing about the holder and are left out.
+CONSTANT_FIELDS = {"country", "country_code", "country_code_constant", "place_of_birth", "type", "issue_authority",
+                   "issue_authority_line1", "issue_authority_line2"}
+# Forged identities to show first: IDNet also fills in names such as "Jane Doe" or "Hermione Granger", or
+# letters missing from the typeface, which a viewer would notice without the model.
+IDENTITIES = {
+    "GRC": ["0106538", "0533606", "0773564", "0233240", "0911083"],
+    "AZE": ["0902090", "0035017", "0528379", "0011812", "0556903"],
+    "SVK": ["0875270", "0010678", "0533606", "0129239", "0510482"],
+}
 MAIN_FIELDS = ["birthday", "expire_date", "card_num", "personal_num", "surname", "surname_en", "surname_english"]
 SIZE, TOP_M, MARGIN = (384, 576), 9, 6
 
@@ -58,6 +69,8 @@ def field_boxes(rows: pd.DataFrame, width: int, height: int) -> dict:
     """Per field, the smallest box that holds its printed value on every reference card, plus a margin."""
     boxes = {}
     for field in rows["boxes"].iloc[0]:
+        if field in CONSTANT_FIELDS:
+            continue
         found = np.array([b[field] for b in rows["boxes"] if field in b])
         x0, y0 = found[:, :2].min(axis=0) - MARGIN
         x1, y1 = found[:, 2:].max(axis=0) + MARGIN
@@ -76,11 +89,13 @@ def examples(name: str, test: pd.DataFrame) -> list[dict]:
     test = test[~test["card"].isin(genuine[genuine["flagged"]]["card"])].copy()  # these are flagged anyway
     test["found"] = [f and top in edited for f, top, edited in zip(test["flagged"], test["top_field"], test["edited"])]
     test["extra"] = [len(set(marked) - set(edited)) for marked, edited in zip(test["marked"], test["edited"])]
-    test["main"] = [edited[:1] != [] and edited[0] in MAIN_FIELDS for edited in test["edited"]]
+    preferred = [f"generated.photos_v3_{card}" for card in IDENTITIES[name]]
+    test["main"] = [card in preferred if kind == "identity" else edited[:1] != [] and edited[0] in MAIN_FIELDS
+                    for card, kind, edited in zip(test["card"], test["kind"], test["edited"])]
     test = test.sort_values(["extra", "score"], ascending=[True, False], kind="stable")
-    used, items = set(), []
+    used, items = set(preferred), []  # kept for the identity forgery
     for kind in EXAMPLES[name]:
-        rows = test[(test["kind"] == kind) & ~test["card"].isin(used)]
+        rows = test[(test["kind"] == kind) & (~test["card"].isin(used) | (kind == "identity"))]
         if kind == "photo":
             rows = rows.sort_values("flagged", kind="stable")
         elif kind != "genuine":
@@ -102,6 +117,11 @@ def fit(name: str, model, device) -> None:
     """Fit one type, save its model and the scores of its test cards."""
     folder, doc_type = OUT / name, f"idnet_{name.lower()}"
     index = pd.DataFrame(fetch(name))
+    index = index[index["kind"].isin(EXAMPLES[name])].copy()
+    index["edited"] = [changed_fields(folder / f"{row.card}_genuine.jpg", folder / row.image, row.boxes)
+                       if row.kind in ("identity", "photo") else row.edited for row in index.itertuples()]
+    index["edited"] = [[f for f in edited if f not in CONSTANT_FIELDS] for edited in index["edited"]]
+    index = index[(index["kind"] == "genuine") | (index["edited"].str.len() > 0)]  # edits of the fields that are used
     names = {split: index[index["split"] == split]["image"] for split in ("reference", "threshold", "test")}
     reference = torch.cat([f.half() for f in batches(model, folder, names["reference"], device)]).float()
     n, c, h, w = reference.shape
@@ -121,11 +141,13 @@ def fit(name: str, model, device) -> None:
     test["score"], test["top_field"] = z["test"].max(axis=1), [list(boxes)[j] for j in z["test"].argmax(axis=1)]
     test["flagged"] = test["score"] >= threshold
     test["marked"] = [[f for f, value in zip(boxes, row) if value >= threshold] for row in z["test"]]
+    test["scores"] = [dict(zip(boxes, map(float, row))) for row in z["test"]]
     print(f"{name}: threshold {threshold:.2f}. Demo check, not a reported result:")
     for kind, rows in test.groupby("kind"):
-        hit = sum(f and top in edited for f, top, edited in zip(rows["flagged"], rows["top_field"], rows["edited"]))
+        marked = sum(bool(set(m) & set(e)) for m, e in zip(rows["marked"], rows["edited"]))
+        wrong = sum(bool(set(m) - set(e)) for m, e in zip(rows["marked"], rows["edited"]))
         print(f"  {kind:<10} flagged {rows['flagged'].sum():>2} of {len(rows)}"
-              + (f", an edited field ranked first in {hit}" if kind != "genuine" else ""), flush=True)
+              + (f", an edited field marked in {marked}, an untouched one in {wrong}" if kind != "genuine" else ""), flush=True)
 
     ARTIFACT_DIRS["phone"].mkdir(parents=True, exist_ok=True)
     torch.save({"doc_type": doc_type, "reference": f"{n} genuine IDNet {name} cards",
