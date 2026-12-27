@@ -10,8 +10,10 @@ from __future__ import annotations
 import io
 import json
 import random
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -55,14 +57,18 @@ class RemoteFile(io.RawIOBase):
         if count <= 0:
             return 0
         span = f"bytes={self.position}-{self.position + count - 1}"
-        for attempt in range(4):
+        for attempt in range(8):
             try:
                 with urlopen(Request(self.url, headers={"Range": span}), timeout=120) as response:
                     data = response.read()
-                break
-            except OSError:
-                if attempt == 3:
+                if len(data) == count:
+                    break
+            except (OSError, HTTPException):  # dropped connection, busy server
+                if attempt == 7:
                     raise
+            time.sleep(2 ** min(attempt, 4))
+        else:
+            raise OSError(f"incomplete answer from {self.url}")
         buffer[:len(data)] = data
         self.position += len(data)
         return len(data)
@@ -73,7 +79,7 @@ def open_archive(name: str, buffer: int = 1 << 18) -> zipfile.ZipFile:
     return zipfile.ZipFile(io.BufferedReader(RemoteFile(url), buffer))
 
 
-def fetch(name: str = "SVK", workers: int = 8) -> list[dict]:
+def fetch(name: str = "SVK", workers: int = 4) -> list[dict]:
     """Download the demo part of one card type; returns one row per image. Finished images are kept.
 
     Cards are drawn at random, one split per card. Genuine cards and two of the forgeries are PNG files in
@@ -87,6 +93,7 @@ def fetch(name: str = "SVK", workers: int = 8) -> list[dict]:
         rows = json.loads(index.read_text(encoding="utf-8"))
         if all((folder / row["image"]).exists() for row in rows):
             return rows
+    print("Downloading the example cards (about 40 MB); finished images are kept", flush=True)
     archive = open_archive(name, 1 << 20)
     members = [n for n in archive.namelist() if n.endswith((".png", ".jpg"))]
     genuine = {Path(n).stem: n for n in members if "/positive/" in n}
