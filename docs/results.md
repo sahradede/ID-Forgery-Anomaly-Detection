@@ -569,3 +569,48 @@ Paired 95% card bootstrap intervals for absolute rate changes, conditional on fi
 - new auc +0.0119 [+0.0059, +0.0182]
 - new recall +0.0208 [+0.0049, +0.0373]
 - new bpcer +0.0014 [-0.0152, +0.0187]
+
+## Top-m with the four-fold memory (2026-12-27)
+
+Rule pre-registered in `docs/decisions.md` (2026-12-26). `bash scripts/run_topm.sh` on the Mac; field-aware PatchCore at 384x576 with k = 1, the field score being the mean of the m largest patch distances. For all 13 templates m = 1 reproduces the reported scores exactly (largest difference 0.0), so the three settings differ only in m.
+
+Seen-attack mean AUROC (digital_1 and digital_2): m = 1 0.8707, m = 5 0.8852, m = 9 0.8874. The gain of m = 9 is +0.017, above the 0.01 margin, so by the rule **m = 9 replaces m = 1**.
+
+AUROC, paired 95% card-bootstrap intervals; caught and rejected at the cross-fitted thresholds:
+
+| Attack | Used for selection | m = 1 | m = 5 | m = 9 | m = 9 − m = 1 [95% CI] | Caught, m = 1 → 9 | Genuine rejected, m = 1 → 9 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| digital_1 | yes | 0.872 | 0.887 | 0.888 | +0.016 [+0.008, +0.025] | 267 → 301 / 633 | 52 → 52 / 633 |
+| digital_2 | yes | 0.869 | 0.883 | 0.887 | +0.017 [+0.011, +0.024] | 344 → 362 / 633 | 52 → 52 / 633 |
+| digital_3 | no | 0.764 | 0.781 | 0.792 | +0.028 [+0.019, +0.038] | 237 → 245 / 786 | 52 → 52 / 633 |
+| facedancer | no | 0.470 | 0.480 | 0.482 | +0.012 [+0.000, +0.026] | 9 → 9 / 150 | 18 → 17 / 300 |
+| textdiffuser | no | 0.974 | 0.984 | 0.988 | +0.015 [+0.007, +0.025] | 130 → 138 / 149 | 18 → 17 / 300 |
+
+Hybrid with the new field-aware scores (same supervised logits; AUROC as the mean of seeds 42, 43 and 44; difference from a paired card bootstrap of that mean, 1,000 resamples):
+
+| Attack | Supervised | Hybrid, m = 1 | Hybrid, m = 9 | Difference [95% CI] | Caught, seed 42, m = 1 → 9 |
+| --- | --- | --- | --- | --- | --- |
+| digital_1 | 0.997 | 0.982 | 0.985 | +0.003 [+0.000, +0.007] | 609 → 607 / 633 |
+| digital_2 | 0.994 | 0.986 | 0.988 | +0.003 [+0.000, +0.007] | 619 → 621 / 633 |
+| digital_3 | 0.499 | 0.697 | 0.727 | +0.030 [+0.020, +0.040] | 203 → 194 / 786 |
+| facedancer | 0.868 | 0.772 | 0.778 | +0.005 [−0.006, +0.017] | 23 → 24 / 150 |
+| textdiffuser | 0.510 | 0.967 | 0.985 | +0.018 [+0.009, +0.030] | 115 → 131 / 149 |
+
+Hybrid BPCER on the digital-attack templates at the cross-fitted thresholds: 0.063 / 0.063 / 0.071 before, 0.058 / 0.062 / 0.074 with m = 9 (seeds 42 / 43 / 44).
+
+Against TruFor on the equalized images (1,000 resamples):
+
+| Attack | TruFor | Field-aware, m = 9 − TruFor [95% CI] | Hybrid (seed 42), m = 9 − TruFor [95% CI] |
+| --- | --- | --- | --- |
+| digital_1 | 0.983 | −0.095 [−0.119, −0.072] | +0.003 [−0.006, +0.012] |
+| digital_2 | 0.695 | +0.192 [+0.167, +0.215] | +0.294 [+0.276, +0.309] |
+| digital_3 | 0.996 | −0.204 [−0.233, −0.175] | −0.263 [−0.289, −0.235] |
+| facedancer | 0.639 | −0.157 [−0.200, −0.112] | +0.136 [+0.070, +0.198] |
+| textdiffuser | 0.999 | −0.011 [−0.020, −0.003] | −0.013 [−0.024, −0.004] |
+
+- The gain is also present on digital_3 and textdiffuser, which took no part in the choice of m. Within templates, m = 9 is better than m = 1 on 8, 10 and 8 of the ten digital-attack templates (digital_1, digital_2, digital_3).
+- At a fixed false-alarm rate the gain on digital_3 is small: 8 more of 786 forgeries for the field-aware model, and 9 fewer for the hybrid of seed 42 (which also rejects 3 fewer genuine captures). About 69% of digital_3 forgeries still pass the field-aware model.
+- Face swaps (facedancer) remain at chance for the field-aware model.
+- The conclusions against TruFor do not change: it stays better on digital_1 and digital_3 than the field-aware model and slightly better on textdiffuser; the field-aware model is better on digital_2.
+- m = 9 is again the largest value tried. By the rule no further value is tried on FantasyID, so it is not claimed to be the best m.
+- digital_1 and digital_2 are development numbers. The unseen-attack results of the earlier three-fold search had been seen before this rule was written, so digital_3 and textdiffuser are not a fully untouched test here.

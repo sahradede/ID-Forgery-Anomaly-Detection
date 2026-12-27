@@ -63,3 +63,10 @@ Scope `pooled` includes all five folds. Scope `new` excludes the original pilot
 fold. The five numbered scopes are individual outer folds. Run
 `python -m src.evaluation.fantasyid_cv` to recheck saved predictions with the
 original data and annotations. The web demo is unaffected.
+
+### Selected setting on FantasyID
+
+`bash scripts/run_topm.sh` compares m = 1, 5 and 9 (k = 1, four-fold memory) under the
+reported five-fold protocol; m = 9 was selected. The memory and thresholds use genuine
+documents only, while the input resolution and m were selected on labelled digital_1 and
+digital_2 forgeries. Results: `docs/results.md`, "Top-m with the four-fold memory".
