@@ -74,6 +74,7 @@
       <input id="file" name="file" type="file" accept="image/*">
     </form>
     <p class="note" data-t="uploadNote"></p>
+    <p class="note" data-t="source"></p>
   </nav>
   <section id="stage">
     <div class="doc" id="doc"><img id="image" alt=""><svg id="marks" viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
@@ -94,31 +95,31 @@
 </main>
 <script>
 const T = {
-  en: { title: "ID forgery check", lang: "Türkçe", demo: "Demo cards (fictional country)", fantasyid: "Research data (FantasyID)",
+  en: { title: "ID forgery check", lang: "Türkçe", idnet: "Example cards",
         upload: "Your own image", uploadNote: "Flat, cropped image of a document of the chosen type.", check: "Check", checking: "Checking…",
         reveal: "Show the answer", original: "Show the original", edited: "Show the edited card", scores: "Score per field",
         bad: "Suspicious", ok: "No anomaly found", where: "Suspicious field:", empty: "Choose a card and press Check.",
         note: "How unusual each field is compared with the same field on genuine cards. The black line is the threshold.",
-        genuine: "This card is genuine; nothing was changed.", forged: "This card was edited. Changed:", example: "Example",
+        genuine: "This card is genuine; nothing was changed.", rewritten: "This card is forged. Rewritten field:", identity: "This card is forged. All personal details were replaced with those of another person.", photo: "This card is forged. The photo was replaced with that of another person.", source: "Cards: IDNet, a public research dataset. People and details are synthetic.", example: "Example",
         missed: "The model missed it.", alarm: "The model raised a false alarm.", wrongField: "The model pointed to another field.",
         none: "No demo cards found. Run: bash scripts/setup_demo.sh" },
-  tr: { title: "Kimlik sahteciliği kontrolü", lang: "English", demo: "Demo kartları (kurgusal ülke)", fantasyid: "Araştırma verisi (FantasyID)",
+  tr: { title: "Kimlik sahteciliği kontrolü", lang: "English", idnet: "Örnek kartlar",
         upload: "Kendi görüntün", uploadNote: "Seçilen türden bir belgenin düz ve kenarlarından kırpılmış görüntüsü.", check: "Kontrol et", checking: "Kontrol ediliyor…",
         reveal: "Cevabı göster", original: "Orijinalini göster", edited: "Değiştirilmiş kartı göster", scores: "Alan skorları",
         bad: "Şüpheli", ok: "Anormallik bulunmadı", where: "Şüpheli alan:", empty: "Bir kart seç ve “Kontrol et” düğmesine bas.",
         note: "Her alanın, gerçek kartlardaki aynı alana göre ne kadar sıra dışı olduğu. Siyah çizgi eşiği gösterir.",
-        genuine: "Bu kart gerçek, hiçbir yeri değiştirilmedi.", forged: "Bu kart değiştirildi. Değişen yer:", example: "Örnek",
+        genuine: "Bu kart gerçek, hiçbir yeri değiştirilmedi.", rewritten: "Bu kart sahte. Silinip yeniden yazılan alan:", identity: "Bu kart sahte. Kişi bilgileri başka birininkiyle değiştirildi.", photo: "Bu kart sahte. Fotoğraf başka birininkiyle değiştirildi.", source: "Kartlar: IDNet, herkese açık araştırma veri seti. Kişiler ve bilgiler sentetiktir.", example: "Örnek",
         missed: "Model bunu kaçırdı.", alarm: "Model yanlış alarm verdi.", wrongField: "Model başka bir alanı gösterdi.",
         none: "Demo kartları bulunamadı. Çalıştır: bash scripts/setup_demo.sh" },
 };
 const FIELDS = {
-  photo: ["Photo", "Fotoğraf"], face: ["Photo", "Fotoğraf"], ghost_photo: ["Small photo", "Küçük fotoğraf"],
-  surname: ["Surname", "Soyadı"], given_name: ["Given name", "Adı"], name: ["Name", "Ad"], name_other: ["Other name", "Diğer ad"],
-  birth_date: ["Date of birth", "Doğum tarihi"], dob: ["Date of birth", "Doğum tarihi"], doe: ["Valid until", "Son geçerlilik"],
-  sex: ["Sex", "Cinsiyet"], gender: ["Sex", "Cinsiyet"], document_no: ["Document no", "Belge no"], nationality: ["Nationality", "Uyruğu"],
-  expiry_date: ["Valid until", "Son geçerlilik"], identity_no: ["Identity no", "Kimlik no"],
+  face: ["Photo", "Fotoğraf"], surname: ["Surname", "Soyadı"], given_name: ["Given name", "Adı"], name: ["Name", "Ad"],
+  birthday: ["Date of birth", "Doğum tarihi"], dob: ["Date of birth", "Doğum tarihi"], birth_date: ["Date of birth", "Doğum tarihi"],
+  gender: ["Sex", "Cinsiyet"], country_code: ["Nationality", "Uyruk"], personal_num: ["Personal no", "Kişi no"], card_num: ["Card no", "Kart no"],
+  issue_date: ["Date of issue", "Veriliş tarihi"], doi: ["Date of issue", "Veriliş tarihi"], issue_authority: ["Issued by", "Veren makam"],
+  expire_date: ["Date of expiry", "Son geçerlilik"], doe: ["Date of expiry", "Son geçerlilik"], expiry_date: ["Date of expiry", "Son geçerlilik"],
 };
-const TYPES = { demo_ardenya: ["Demo card (Ardenya)", "Demo kartı (Ardenya)"], fantasyid_portugal: ["FantasyID, Portuguese design", "FantasyID, Portekiz tasarımı"],
+const TYPES = { idnet_svk: ["Slovak identity card", "Slovakya kimlik kartı"], fantasyid_portugal: ["FantasyID, Portuguese design", "FantasyID, Portekiz tasarımı"],
                 fantasyid_turkiye: ["FantasyID, Turkish design", "FantasyID, Türkçe tasarım"], esp_id: ["SIDTD, Spanish design", "SIDTD, İspanya tasarımı"] };
 const $ = (id) => document.getElementById(id);
 let lang = (localStorage.getItem("lang") || navigator.language || "en").startsWith("tr") ? "tr" : "en";
@@ -128,7 +129,7 @@ const t = (key) => T[lang][key];
 const fieldName = (f) => (FIELDS[f] ? FIELDS[f][lang === "tr" ? 1 : 0] : f.replaceAll("_", " "));
 
 function buildGallery() {
-  $("gallery").replaceChildren(...["demo", "fantasyid"].filter((g) => items.some((i) => i.group === g)).map((group) => {
+  $("gallery").replaceChildren(...["idnet"].filter((g) => items.some((i) => i.group === g)).map((group) => {
     const box = document.createElement("div");
     box.className = "group";
     box.innerHTML = `<h2 data-t="${group}"></h2><div class="thumbs"></div>`;
@@ -174,7 +175,7 @@ function render() {
     const problem = answer.forged !== result.suspicious ? (answer.forged ? "missed" : "alarm")
       : answer.forged && !answer.fields.includes(result.top_field) ? "wrongField" : "";
     const wrong = problem && " " + t(problem);
-    $("answer").textContent = (answer.forged ? `${t("forged")} ${answer.fields.map(fieldName).join(", ")}.` : t("genuine")) + wrong;
+    $("answer").textContent = t(answer.kind) + (answer.kind === "rewritten" ? ` ${answer.fields.map(fieldName).join(", ")}.` : "") + wrong;
   }
 
   $("verdict").hidden = !result;
@@ -230,7 +231,7 @@ $("file").onchange = () => {
 
 (async () => {
   const [types, list] = await Promise.all(["/api/doc-types", "/api/gallery"].map((u) => fetch(u).then((r) => r.json())));
-  $("doc-type").innerHTML = types.doc_types.map((d) => `<option value="${d}">${d}</option>`).join("");
+  $("doc-type").innerHTML = Object.keys(TYPES).filter((d) => types.doc_types.includes(d)).map((d) => `<option value="${d}">${d}</option>`).join("");
   items = list.items;
   buildGallery();
   render();

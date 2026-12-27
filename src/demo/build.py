@@ -1,25 +1,19 @@
-"""Build the demo card set and fit field-aware PatchCore on its genuine cards.
+"""Fit field-aware PatchCore on genuine IDNet cards and choose the examples of the web demo.
 
-100 invented people, one card each, split by person before anything is drawn:
-- reference (50): memory bank and per-field statistics (leave-one-card-out);
-- threshold (20): genuine cards the model has not seen, threshold at BPCER 5%;
-- test (30): genuine, and five edited copies of every card (surname, date of birth, identity number,
-  document number, photo).
+160 synthetic cards of one type (Slovak identity card), split by card before scoring:
+- reference (60): memory bank and per-field statistics (leave-one-card-out);
+- threshold (60): genuine cards the model has not seen, threshold at BPCER 5%;
+- test (40): genuine, and the three forgeries that IDNet contains for each of them.
 Model settings are the ones reported on FantasyID (384x576, k = 1, m = 9); nothing is tuned here.
-The counts printed at the end say whether the demo works. They are not a result: card, capture and edits
-are all simulated by this repository (docs/decisions.md, 2026-12-27).
+The set serves the demo. Its counts are printed as a check and are not a reported result
+(docs/decisions.md, 2026-12-27).
 
-Portraits are the generated faces of the MIDV-2020 mock passports contained in SIDTD, read from the local
-copy of the dataset (data/sidtd); no real person is shown. Nothing of the set is committed.
 Usage (project root):  python -m src.demo.build
-Writes data/demo_cards/{<split>/*.jpg, index.csv, test_scores.csv, gallery.json} and
-results/artifacts/field_patchcore_phone/demo_ardenya.pt.
+Writes data/idnet_demo/ and results/artifacts/field_patchcore_phone/idnet_svk.pt.
 """
 from __future__ import annotations
 
-import argparse
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -28,98 +22,14 @@ from PIL import Image
 from torch.utils.data import DataLoader
 
 from src.data.datasets import default_transform
-from src.demo.capture import capture, replace_photo, retype
-from src.demo.card import FIELD_BOXES, H, W, render
+from src.demo.idnet import OUT, fetch
 from src.evaluation.metrics import threshold_for_bpcer
 from src.inference.predictor import ARTIFACT_DIRS, match_training_compression
 from src.models.field_patchcore import field_scores, nn_maps, to_map_boxes
 from src.models.patchcore import PatchFeatures
 
-ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "data" / "demo_cards"
-SIDTD = ROOT / "data" / "sidtd" / "templates"
-SIZE, TOP_M, SEED = (384, 576), 9, 2026
-SPLITS = {"reference": 50, "threshold": 20, "test": 30}
-EDITS = ["surname", "birth_date", "identity_no", "document_no", "photo"]
-OLDER_FACES = range(80, 90)  # the ten older portraits of grc_passport
-BIRTH_YEARS, OLDER_BIRTH_YEARS = (1984, 2004), (1952, 1968)
-
-SURNAMES = """Yıldırım Karaca Demirel Aksoy Korkmaz Şahin Öztürk Arslan Kılıç Aydın Çelik Yalçın Güneş Polat Erdoğdu
-Taş Koç Bulut Keskin Uysal Tekin Özkan Avcı Işık Turan Güler Sezer Bozkurt Ateş Duman Kaplan Ünal Coşkun Toprak
-Akın Sönmez Ergin Balcı Doğan Kurt""".split()
-FEMALE = """Elif Zeynep Merve Ayşe Defne Selin Ece Derya İrem Gizem Nazlı Büşra Melis Ceren Pınar Esra Yasemin Damla
-Aslı Beren""".split()
-MALE = """Emre Mert Kerem Burak Can Ozan Kaan Yusuf Tolga Serkan Barış Onur Deniz Umut Cem Arda Volkan Selim Efe
-Hakan""".split()
-
-
-def upper_tr(text: str) -> str:
-    return text.replace("i", "İ").replace("ı", "I").upper()
-
-
-def load_faces(doc_type: str) -> list[tuple[Image.Image, str]]:
-    """Portrait and sex of every mock document of one SIDTD type, in file order."""
-    meta = json.loads((SIDTD / "Annotations" / "reals" / f"{doc_type}.json").read_text(encoding="utf-8"))
-    faces = []
-    for entry in sorted(meta["_via_img_metadata"].values(), key=lambda e: e["filename"]):
-        regions = {r["region_attributes"].get("field_name"): r for r in entry["regions"]}
-        box = regions["photo"]["shape_attributes"]
-        sex = next(regions[k]["region_attributes"]["value"] for k in ("sex", "gender") if k in regions)
-        image = Image.open(SIDTD / "Images" / "reals" / f"{doc_type}_{entry['filename']}").convert("RGB")
-        mx, my = round(0.04 * box["width"]), round(0.04 * box["height"])  # leaves out the frame of the photo
-        image = image.crop((box["x"] + mx, box["y"] + my, box["x"] + box["width"] - mx, box["y"] + box["height"] - my))
-        faces.append((image, "F" if sex.strip().upper() in ("F", "ЖЕН.") else "M"))
-    return faces
-
-
-def invent_person(rng: np.random.Generator, sex: str, birth_years: tuple[int, int] = BIRTH_YEARS) -> dict:
-    def day() -> str:
-        return f"{rng.integers(1, 29):02d}.{rng.integers(1, 13):02d}"
-    digits = "".join(str(d) for d in rng.integers(0, 10, 9))
-    return {"surname": upper_tr(rng.choice(SURNAMES)), "given_name": upper_tr(rng.choice(FEMALE if sex == "F" else MALE)),
-            "birth_date": f"{day()}.{rng.integers(*birth_years)}", "sex": "K / F" if sex == "F" else "E / M",
-            "document_no": f"AR{rng.integers(1000000, 9999999)}", "nationality": "ARDENYA",
-            "expiry_date": f"{day()}.{rng.integers(2027, 2036)}",
-            "identity_no": f"{rng.integers(1, 10)}{digits[:3]} {digits[3:7]} {digits[7:]}"}
-
-
-def edit(image: Image.Image, person: dict, field: str, rng: np.random.Generator, donors: list) -> tuple[Image.Image, str]:
-    """One edited copy and the new value."""
-    if field == "photo":
-        same_sex = [face for face, sex in donors if sex == person["sex"][-1]]
-        return replace_photo(image, same_sex[rng.integers(len(same_sex))]), "another person"
-    if field == "surname":
-        value = upper_tr(rng.choice([s for s in SURNAMES if upper_tr(s) != person["surname"]]))
-    else:
-        value = invent_person(rng, "F")[field]
-    return retype(image, field, value), value
-
-
-def build_images() -> pd.DataFrame:
-    rng = np.random.default_rng(SEED)
-    faces = load_faces("grc_passport")
-    donors = [face for i, face in enumerate(load_faces("rus_internalpassport")) if i not in range(80, 90)]  # 80-89 are gray
-    order = rng.permutation(len(faces))
-    assert len(order) == sum(SPLITS.values())
-    rows, start = [], 0
-    for split, count in SPLITS.items():
-        (OUT / split).mkdir(parents=True, exist_ok=True)
-        for i in order[start:start + count]:
-            face, sex = faces[i]
-            person = invent_person(rng, sex if sex == "F" else "M", OLDER_BIRTH_YEARS if i in OLDER_FACES else BIRTH_YEARS)
-            image = capture(render(person, face, seed=int(i)), seed=1000 + int(i))
-            versions = [("genuine", image, "")]
-            if split == "test":
-                versions += [(f, *edit(image, person, f, rng, donors)) for f in EDITS]
-            for kind, picture, value in versions:
-                name = f"{split}/{i:03d}_{kind}.jpg"
-                picture.save(OUT / name, quality=92, subsampling=0)  # genuine and edited are saved once, alike
-                rows.append({"image": name, "split": split, "card": int(i), "label": int(kind != "genuine"),
-                             "field": "" if kind == "genuine" else kind, "new_value": value, **person})
-        start += count
-    index = pd.DataFrame(rows)
-    index.to_csv(OUT / "index.csv", index=False)
-    return index
+TYPE, DOC_TYPE = "SVK", "idnet_svk"
+SIZE, TOP_M, MARGIN = (384, 576), 9, 6
 
 
 class Cards(torch.utils.data.Dataset):
@@ -132,7 +42,7 @@ class Cards(torch.utils.data.Dataset):
         return len(self.names)
 
     def __getitem__(self, i):
-        return self.transform(match_training_compression(Image.open(OUT / self.names[i]).convert("RGB")))
+        return self.transform(match_training_compression(Image.open(OUT / TYPE / self.names[i]).convert("RGB")))
 
 
 def batches(model, names, device, batch_size: int = 4):
@@ -140,58 +50,62 @@ def batches(model, names, device, batch_size: int = 4):
         yield model(x.to(device)).cpu()
 
 
-def write_gallery(test: pd.DataFrame) -> None:
-    """The examples of the web demo, chosen from the scored test cards; every person appears once.
+def field_boxes(rows: pd.DataFrame, width: int, height: int) -> dict:
+    """Per field, the smallest box that holds its printed value on every reference card, plus a margin."""
+    boxes = {}
+    for field in rows["boxes"].iloc[0]:
+        found = np.array([b[field] for b in rows["boxes"] if field in b])
+        x0, y0 = found[:, :2].min(axis=0) - MARGIN
+        x1, y1 = found[:, 2:].max(axis=0) + MARGIN
+        boxes[field] = (max(int(x0), 0), max(int(y0), 0), min(int(x1), width), min(int(y1), height))
+    return boxes
 
-    They are chosen to show how the method works, so they say nothing about its accuracy: genuine cards that
-    pass, text edits that are caught, and last a replaced photo as it comes, the known weak point.
+
+def write_gallery(test: pd.DataFrame) -> None:
+    """The examples of the web page, chosen from the scored test cards; every card appears once.
+
+    They are chosen to show how the method works and say nothing about its accuracy: genuine cards that pass,
+    forgeries whose edited field is found, with the fewest untouched fields marked beside it, and last one
+    forgery that is missed, if there is one.
     """
-    plan = ["genuine", "birth_date", "identity_no", "genuine", "document_no", "genuine", "surname", "photo"]
-    genuine = test[test["label"] == 0].set_index("card")["image"]
-    false_alarms = test[(test["label"] == 0) & test["flagged"]]["card"]  # an edit of these would be flagged anyway
-    test = test[~test["card"].isin(false_alarms)]
+    genuine = test[test["kind"] == "genuine"]
+    test = test[~test["card"].isin(genuine[genuine["flagged"]]["card"])]  # a forgery of these is flagged anyway
+    found = test["flagged"] & np.array([top in edited for top, edited in zip(test["top_field"], test["edited"])])
+    test = test.assign(extra=[len(set(marked) - set(edited)) for marked, edited in zip(test["marked"], test["edited"])])
+    test, found = test.sort_values("extra", kind="stable"), found.loc[test.sort_values("extra", kind="stable").index]
+    rewritten = test["kind"] == "rewritten"
+    single = test["edited"].str[0]
+    plan = [test["kind"] == "genuine", rewritten & found & (single == "birthday"), (test["kind"] == "photo") & found,
+            test["kind"] == "genuine", rewritten & found & (single == "personal_num"),
+            (test["kind"] == "identity") & found, test["kind"] == "genuine",
+            rewritten & found & single.isin(["surname", "expire_date", "card_num"]), (test["kind"] != "genuine") & ~test["flagged"]]
     used, items = set(), []
-    for kind in plan:
-        rows = test[(test["field"] == ("" if kind == "genuine" else kind)) & ~test["card"].isin(used)]
-        if kind == "genuine":
-            rows = rows[~rows["flagged"]]
-        elif kind != "photo":
-            rows = rows[rows["flagged"] & (rows["top_field"] == kind)]
+    for wanted in plan:
+        rows = test[wanted & ~test["card"].isin(used)]
         if rows.empty:
-            print(f"gallery: no {kind} example of this kind, left out")
             continue
         row = rows.iloc[0]
         used.add(row["card"])
-        forged = kind != "genuine"
-        items.append({"id": f"demo-{len(items) + 1}", "group": "demo", "doc_type": "demo_ardenya", "forged": forged,
-                      "image": f"data/demo_cards/{row['image']}", "fields": [kind] if forged else [],
-                      "original": f"data/demo_cards/{genuine[row['card']]}" if forged else None})
-    # real captures of the research data, copied earlier from FantasyID (fold 0); left out if missing
-    folder = "results/demo_examples/fantasyid_portugal"
-    for n, (name, fields) in enumerate([("1_gercek_kart", []),
-                                        ("2_sahte_gorulmemis_saldiri_isim_tarih", ["name", "dob", "doe"])], start=1):
-        items.append({"id": f"fantasyid-{n}", "group": "fantasyid", "doc_type": "fantasyid_portugal",
-                      "forged": bool(fields), "image": f"{folder}/{name}.jpg", "original": None, "fields": fields})
+        forged = row["kind"] != "genuine"
+        items.append({"id": f"idnet-{len(items) + 1}", "group": "idnet", "doc_type": DOC_TYPE, "forged": bool(forged),
+                      "kind": row["kind"], "fields": list(row["edited"]), "image": f"data/idnet_demo/{TYPE}/{row['image']}",
+                      "original": f"data/idnet_demo/{TYPE}/{row['card']}_genuine.jpg" if forged else None})
     (OUT / "gallery.json").write_text(json.dumps(items, indent=2), encoding="utf-8")
 
 
 @torch.no_grad()
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--gallery-only", action="store_true", help="choose the examples again from the saved scores")
-    if parser.parse_args().gallery_only:
-        write_gallery(pd.read_csv(OUT / "test_scores.csv", keep_default_na=False))
-        return
-    index = build_images()
-    print(index.groupby(["split", "label"]).size().to_string(), flush=True)
+    index = pd.DataFrame(fetch(TYPE))
+    print(index.groupby(["split", "kind"]).size().to_string(), flush=True)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     model = PatchFeatures().to(device).eval()
-    names = {split: index[index["split"] == split]["image"] for split in SPLITS}
+    names = {split: index[index["split"] == split]["image"] for split in ("reference", "threshold", "test")}
     reference = torch.cat([f.half() for f in batches(model, names["reference"], device)]).float()
     n, c, h, w = reference.shape
     memory = reference.permute(0, 2, 3, 1).reshape(-1, c).to(device)
     owner = torch.arange(n, device=device).repeat_interleave(h * w)
-    boxes = to_map_boxes(FIELD_BOXES, (W, H), (h, w))
+    width, height = Image.open(OUT / TYPE / names["reference"].iloc[0]).size
+    boxes = to_map_boxes(field_boxes(index[index["split"] == "reference"], width, height), (width, height), (h, w))
     fs = field_scores(nn_maps(reference, memory, owner, list(range(n))), boxes, TOP_M)
     mu, sd = fs.mean(axis=0), fs.std(axis=0) + 1e-8
     del reference
@@ -201,22 +115,23 @@ def main() -> None:
     threshold = float(threshold_for_bpcer(z["threshold"].max(axis=1), bpcer=0.05))
 
     ARTIFACT_DIRS["phone"].mkdir(parents=True, exist_ok=True)
-    torch.save({"doc_type": "demo_ardenya", "reference": f"{n} simulated genuine demo cards",
-                "threshold_rule": f"BPCER 5% on {len(names['threshold'])} unseen genuine demo cards",
+    torch.save({"doc_type": DOC_TYPE, "reference": f"{n} genuine IDNet {TYPE} cards",
+                "threshold_rule": f"BPCER 5% on {len(names['threshold'])} unseen genuine cards",
                 "memory": memory.half().cpu(), "boxes": boxes, "field_mean": torch.tensor(mu),
                 "field_std": torch.tensor(sd), "threshold": threshold, "top_m": TOP_M, "input_size": SIZE,
-                "map_size": (h, w), "source_size": (W, H)}, ARTIFACT_DIRS["phone"] / "demo_ardenya.pt")
+                "map_size": (h, w), "source_size": (width, height)}, ARTIFACT_DIRS["phone"] / f"{DOC_TYPE}.pt")
 
-    test = index[index["split"] == "test"].copy()
+    test = index[index["split"] == "test"].reset_index(drop=True)
     test["score"], test["top_field"] = z["test"].max(axis=1), [list(boxes)[j] for j in z["test"].argmax(axis=1)]
     test["flagged"] = test["score"] >= threshold
-    test.to_csv(OUT / "test_scores.csv", index=False)
+    test["marked"] = [[f for f, value in zip(boxes, row) if value >= threshold] for row in z["test"]]
+    test.drop(columns=["boxes", "member"]).to_json(OUT / "test_scores.json", orient="records", indent=1)
     write_gallery(test)
-    print(f"\nThreshold {threshold:.2f}. Demo check (simulated cards, not a result):")
-    for field, rows in test.groupby("field"):
-        hit = (rows["flagged"] & (rows["top_field"] == field)).sum()
-        print(f"  {field or 'genuine':<12} flagged {rows['flagged'].sum():>2} of {len(rows)}"
-              + (f", edited field ranked first in {hit}" if field else ""))
+    print(f"\nThreshold {threshold:.2f}. Demo check, not a reported result:")
+    for kind, rows in test.groupby("kind"):
+        hit = sum(f and top in edited for f, top, edited in zip(rows["flagged"], rows["top_field"], rows["edited"]))
+        print(f"  {kind:<10} flagged {rows['flagged'].sum():>2} of {len(rows)}"
+              + (f", an edited field ranked first in {hit}" if kind != "genuine" else ""))
 
 
 if __name__ == "__main__":

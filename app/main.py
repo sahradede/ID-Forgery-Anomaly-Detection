@@ -19,7 +19,7 @@ from src.inference.predictor import FieldPatchCorePredictor
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-GALLERY = ROOT / "data" / "demo_cards" / "gallery.json"
+GALLERY = ROOT / "data" / "idnet_demo" / "gallery.json"
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 
 app = FastAPI(title="ID Forgery Anomaly Detection")
@@ -79,7 +79,7 @@ def example_original(item_id: str) -> FileResponse:
 @app.get("/api/gallery/{item_id}/answer")
 def example_answer(item_id: str) -> dict:
     item = example(item_id)
-    return {"forged": item["forged"], "fields": item["fields"], "has_original": bool(item["original"])}
+    return {"forged": item["forged"], "kind": item["kind"], "fields": item["fields"], "has_original": bool(item["original"])}
 
 
 @app.post("/api/predict")

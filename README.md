@@ -20,13 +20,12 @@ uv pip install -r requirements.txt
 ```
 
 ## Web demo
-Needs the SIDTD templates and FantasyID in `data/` (see `docs/data.md`).
 ```bash
-bash scripts/setup_demo.sh   # once: builds the demo cards and fits their model
+bash scripts/setup_demo.sh   # once: fetches about 40 MB of IDNet and fits the demo model
 bash scripts/run_demo.sh     # opens http://127.0.0.1:8000
 ```
-The demo cards belong to an invented country and are simulated (`src/demo`). They show how the method
-behaves and are not used for any reported result.
+The example cards come from IDNet, a public set of synthetic identity documents. They show how the
+method behaves and are not used for any reported result.
 
 ## Field-aware PatchCore hyperparameter search
 
