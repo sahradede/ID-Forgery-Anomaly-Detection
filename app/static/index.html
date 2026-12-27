@@ -25,9 +25,11 @@
   .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .thumb { position: relative; padding: 0; border: 3px solid transparent; border-radius: 8px; background: none;
            overflow: hidden; }
-  .thumb img { display: block; width: 100%; aspect-ratio: 1.585; object-fit: cover; }
+  .thumb img { display: block; width: 100%; }
+  .mask { position: absolute; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); background: #dfe6e833; }
+  .thumb .mask { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
   .thumb[aria-pressed=true] { border-color: var(--accent); }
-  .thumb span { position: absolute; left: 4px; bottom: 4px; min-width: 22px; padding: 1px 6px; border-radius: 4px;
+  .thumb > span { position: absolute; left: 4px; bottom: 4px; min-width: 22px; padding: 1px 6px; border-radius: 4px;
                 background: #17242bd9; color: #fff; font-size: 13px; text-align: center; }
   form { display: grid; gap: 8px; }
   form select, form input { width: 100%; font: inherit; font-size: 14px; }
@@ -77,11 +79,12 @@
     <p class="note" data-t="source"></p>
   </nav>
   <section id="stage">
-    <div class="doc" id="doc"><img id="image" alt=""><svg id="marks" viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
+    <div class="doc" id="doc"><img id="image" alt=""><div id="masks"></div><svg id="marks" viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
     <div class="actions">
       <button class="primary" id="check" type="button" data-t="check"></button>
       <button id="reveal" type="button" data-t="reveal" hidden></button>
       <button id="original" type="button" hidden></button>
+      <button id="portraits" type="button"></button>
       <span id="status" role="status"></span>
     </div>
     <div id="answer" hidden></div>
@@ -97,18 +100,18 @@
 const T = {
   en: { title: "ID forgery check", lang: "Türkçe", 
         upload: "Your own image", uploadNote: "Flat, cropped image of a document of the chosen type.", check: "Check", checking: "Checking…",
-        reveal: "Show the answer", original: "Show the original", edited: "Show the edited card", scores: "Score per field",
+        reveal: "Show the answer", original: "Show the original", edited: "Show the edited card", showPortraits: "Show portraits", hidePortraits: "Hide portraits", scores: "Score per field",
         bad: "Suspicious", ok: "No anomaly found", where: "Suspicious field:", empty: "Choose a card and press Check.",
         note: "How unusual each field is compared with the same field on genuine cards. The black line is the threshold.",
-        genuine: "This card is genuine; nothing was changed.", rewritten: "This card is forged. Rewritten field:", identity: "This card is forged. All personal details were replaced with those of another person.", photo: "This card is forged. The photo was replaced with that of another person.", source: "Cards: IDNet, a public research dataset. People and details are synthetic.", example: "Example",
+        genuine: "This card is genuine; nothing was changed.", rewritten: "This card is forged. Rewritten field:", identity: "This card is forged. All personal details were replaced with those of another person.", photo: "This card is forged. The photo was replaced with that of another person.", source: "Cards: IDNet, a public research dataset. People and details are synthetic. Portraits are blurred on the screen only; the model sees the whole image.", example: "Example",
         missed: "The model missed it.", alarm: "The model raised a false alarm.", wrongField: "The model pointed to another field.",
         none: "No demo cards found. Run: bash scripts/setup_demo.sh" },
   tr: { title: "Kimlik sahteciliği kontrolü", lang: "English", 
         upload: "Kendi görüntün", uploadNote: "Seçilen türden bir belgenin düz ve kenarlarından kırpılmış görüntüsü.", check: "Kontrol et", checking: "Kontrol ediliyor…",
-        reveal: "Cevabı göster", original: "Orijinalini göster", edited: "Değiştirilmiş kartı göster", scores: "Alan skorları",
+        reveal: "Cevabı göster", original: "Orijinalini göster", edited: "Değiştirilmiş kartı göster", showPortraits: "Portreleri göster", hidePortraits: "Portreleri gizle", scores: "Alan skorları",
         bad: "Şüpheli", ok: "Anormallik bulunmadı", where: "Şüpheli alan:", empty: "Bir kart seç ve “Kontrol et” düğmesine bas.",
         note: "Her alanın, gerçek kartlardaki aynı alana göre ne kadar sıra dışı olduğu. Siyah çizgi eşiği gösterir.",
-        genuine: "Bu kart gerçek, hiçbir yeri değiştirilmedi.", rewritten: "Bu kart sahte. Silinip yeniden yazılan alan:", identity: "Bu kart sahte. Kişi bilgileri başka birininkiyle değiştirildi.", photo: "Bu kart sahte. Fotoğraf başka birininkiyle değiştirildi.", source: "Kartlar: IDNet, herkese açık araştırma veri seti. Kişiler ve bilgiler sentetiktir.", example: "Örnek",
+        genuine: "Bu kart gerçek, hiçbir yeri değiştirilmedi.", rewritten: "Bu kart sahte. Silinip yeniden yazılan alan:", identity: "Bu kart sahte. Kişi bilgileri başka birininkiyle değiştirildi.", photo: "Bu kart sahte. Fotoğraf başka birininkiyle değiştirildi.", source: "Kartlar: IDNet, herkese açık araştırma veri seti. Kişiler ve bilgiler sentetiktir. Portreler yalnızca ekranda bulanıktır, model görüntünün tamamına bakar.", example: "Örnek",
         missed: "Model bunu kaçırdı.", alarm: "Model yanlış alarm verdi.", wrongField: "Model başka bir alanı gösterdi.",
         none: "Demo kartları bulunamadı. Çalıştır: bash scripts/setup_demo.sh" },
 };
@@ -128,13 +131,19 @@ const FIELDS = {
 const TYPES = { idnet_grc: ["Greek passport", "Yunanistan pasaportu"], idnet_aze: ["Azerbaijani passport", "Azerbaycan pasaportu"],
                 idnet_svk: ["Slovak identity card", "Slovakya kimlik kartı"], fantasyid_portugal: ["FantasyID, Portuguese design", "FantasyID, Portekiz tasarımı"],
                 fantasyid_turkiye: ["FantasyID, Turkish design", "FantasyID, Türkçe tasarım"], esp_id: ["SIDTD, Spanish design", "SIDTD, İspanya tasarımı"] };
+// portraits on the example cards: left, top, right, bottom in percent (same place on every card of a type)
+const PORTRAITS = { idnet_grc: [[3.4, 24, 30.2, 62.2]], idnet_aze: [[5.6, 20.3, 27.3, 51.3], [12.8, 63.2, 17.4, 69.2]],
+                    idnet_svk: [[3.6, 24, 32.7, 70.2]] };
 const $ = (id) => document.getElementById(id);
 let lang = (localStorage.getItem("lang") || navigator.language || "en").startsWith("tr") ? "tr" : "en";
-let items = [], current = null, result = null, answer = null, showOriginal = false, run = 0;
+let hidePortraits = true, items = [], current = null, result = null, answer = null, showOriginal = false, run = 0;
 
 const t = (key) => T[lang][key];
 const typeName = (d) => TYPES[d][lang === "tr" ? 1 : 0];
 const fieldName = (f) => (FIELDS[f] ? FIELDS[f][lang === "tr" ? 1 : 0] : f.replaceAll("_", " "));
+
+const masks = (type) => (PORTRAITS[type] ?? []).map(([x0, y0, x1, y1]) =>
+  `<div class="mask" style="left:${x0}%;top:${y0}%;width:${x1 - x0}%;height:${y1 - y0}%"></div>`).join("");
 
 function buildGallery() {
   $("gallery").replaceChildren(...[...new Set(items.map((i) => i.doc_type))].map((type) => {
@@ -144,8 +153,8 @@ function buildGallery() {
     items.filter((i) => i.doc_type === type).forEach((item, n) => {
       const b = document.createElement("button");
       b.className = "thumb"; b.type = "button"; b.dataset.id = item.id; b.dataset.n = n + 1;
-      b.innerHTML = `<img src="/api/gallery/${item.id}/image" alt=""><span>${n + 1}</span>`;
-      b.onclick = () => choose({ id: item.id, src: `/api/gallery/${item.id}/image` });
+      b.innerHTML = `<img src="/api/gallery/${item.id}/image" alt=""><div class="masks">${masks(type)}</div><span>${n + 1}</span>`;
+      b.onclick = () => choose({ id: item.id, type: item.doc_type, src: `/api/gallery/${item.id}/image` });
       box.lastChild.append(b);
     });
     return box;
@@ -175,6 +184,12 @@ function render() {
     const src = showOriginal ? `/api/gallery/${current.id}/original` : current.src;
     if ($("image").getAttribute("src") !== src) $("image").src = src;
   }
+  // the portrait is shown once the answer says that it was the photo that changed
+  const hidden = hidePortraits && answer?.kind !== "photo";
+  $("masks").innerHTML = hidden && current?.id ? masks(current.type) : "";
+  document.querySelectorAll(".masks").forEach((el) => { el.hidden = !hidePortraits; });
+  $("portraits").hidden = !current?.id || answer?.kind === "photo";
+  $("portraits").textContent = t(hidePortraits ? "showPortraits" : "hidePortraits");
   $("reveal").hidden = !(result && current.id) || !!answer;
   $("original").hidden = !answer?.has_original;
   $("original").textContent = t(showOriginal ? "edited" : "original");
@@ -230,6 +245,7 @@ $("reveal").onclick = async () => {
   if (mine === run) { answer = data; render(); }
 };
 $("original").onclick = () => { showOriginal = !showOriginal; render(); };
+$("portraits").onclick = () => { hidePortraits = !hidePortraits; render(); };
 $("lang").onclick = () => { lang = lang === "tr" ? "en" : "tr"; localStorage.setItem("lang", lang); render(); };
 $("form").onsubmit = (e) => e.preventDefault();
 $("file").onchange = () => {

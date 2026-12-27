@@ -43,6 +43,8 @@ IDENTITIES = {
     "AZE": ["0902090", "0035017", "0528379", "0011812", "0556903"],
     "SVK": ["0875270", "0010678", "0533606", "0129239", "0510482"],
 }
+# Rewritten fields to show first: the new typeface is close to the printed one, so the edit is hard to see.
+REWRITTEN = {"GRC": "0721990", "AZE": "", "SVK": "0729294"}
 MAIN_FIELDS = ["birthday", "expire_date", "card_num", "personal_num", "surname", "surname_en", "surname_english"]
 SIZE, TOP_M, MARGIN = (384, 576), 9, 6
 
@@ -90,7 +92,8 @@ def examples(name: str, test: pd.DataFrame) -> list[dict]:
     test["found"] = [f and top in edited for f, top, edited in zip(test["flagged"], test["top_field"], test["edited"])]
     test["extra"] = [len(set(marked) - set(edited)) for marked, edited in zip(test["marked"], test["edited"])]
     preferred = [f"generated.photos_v3_{card}" for card in IDENTITIES[name]]
-    test["main"] = [card in preferred if kind == "identity" else edited[:1] != [] and edited[0] in MAIN_FIELDS
+    test["main"] = [card in preferred if kind == "identity"
+                    else 2 * card.endswith(f"_{REWRITTEN[name]}") + (edited[:1] != [] and edited[0] in MAIN_FIELDS)
                     for card, kind, edited in zip(test["card"], test["kind"], test["edited"])]
     test = test.sort_values(["extra", "score"], ascending=[True, False], kind="stable")
     used, items = set(preferred), []  # kept for the identity forgery
