@@ -76,7 +76,7 @@ class FieldPatchCorePredictor:
         x = transform(image).unsqueeze(0).to(self.device)
         anomaly_map = nn_maps(self.model(x).cpu(), artifact["memory"])[0]  # (h, w)
 
-        raw = field_scores(anomaly_map.unsqueeze(0), artifact["boxes"])[0]
+        raw = field_scores(anomaly_map.unsqueeze(0), artifact["boxes"], artifact.get("top_m", 1))[0]
         z = (raw - artifact["field_mean"].numpy()) / artifact["field_std"].numpy()
         fields = list(artifact["boxes"])
         order = np.argsort(-z)

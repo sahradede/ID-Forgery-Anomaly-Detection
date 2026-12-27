@@ -33,6 +33,7 @@ from src.models.patchcore import PatchFeatures, extract
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT_DIRS = {"templates": ROOT / "results" / "artifacts" / "field_patchcore",
                  "phone": ROOT / "results" / "artifacts" / "field_patchcore_phone"}
+FANTASYID_TOP_M = 9  # selected on the seen attacks (docs/decisions.md, 2026-12-26)
 
 
 def fit(model: torch.nn.Module, doc_type: str, device: torch.device,
@@ -116,15 +117,16 @@ def fit_fantasyid(model: torch.nn.Module, template: str, device: torch.device,
     owners = [codes[card] for card in train["card_id"]]
     owner = torch.tensor(owners, device=device).repeat_interleave(h * w)
     boxes = to_map_boxes(union_layout(train["image_path"]), (1, 1), (h, w))
-    train_fs = field_scores(nn_maps(features, memory, owner, owners), boxes)
+    train_fs = field_scores(nn_maps(features, memory, owner, owners), boxes, FANTASYID_TOP_M)
     mu, sd = train_fs.mean(axis=0), train_fs.std(axis=0) + 1e-8
     held_fs = field_scores(nn_maps(extract_half(model, held_out, root, device, batch_size, workers, size).float(),
-                                   memory), boxes)
+                                   memory), boxes, FANTASYID_TOP_M)
     threshold = threshold_for_bpcer(((held_fs - mu) / sd).max(axis=1), bpcer=0.05)
     return {"doc_type": f"fantasyid_{template}", "reference": "fantasyid folds 1-4",
             "threshold_rule": f"BPCER 5% on {len(held_out)} unseen genuine captures (fold 0)",
             "memory": memory.half().cpu(), "boxes": boxes, "field_mean": torch.tensor(mu),
-            "field_std": torch.tensor(sd), "threshold": float(threshold), "input_size": tuple(size),
+            "field_std": torch.tensor(sd), "threshold": float(threshold), "top_m": FANTASYID_TOP_M,
+            "input_size": tuple(size),
             "map_size": (h, w), "source_size": (1, 1)}
 
 

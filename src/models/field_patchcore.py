@@ -88,9 +88,13 @@ def nn_maps(feature_maps: torch.Tensor, memory: torch.Tensor, memory_owner: torc
     return torch.stack(maps)
 
 
-def field_scores(maps: torch.Tensor, boxes: dict) -> np.ndarray:
-    """Largest patch distance inside each field box: (N, n_fields)."""
-    return np.array([[m[y0:y1, x0:x1].max().item() for (x0, y0, x1, y1) in boxes.values()] for m in maps])
+def field_scores(maps: torch.Tensor, boxes: dict, top_m: int = 1) -> np.ndarray:
+    """Mean of the top_m largest patch distances inside each field box (1: the largest): (N, n_fields)."""
+    columns = []
+    for x0, y0, x1, y1 in boxes.values():
+        cells = maps[:, y0:y1, x0:x1].flatten(1)
+        columns.append(cells.topk(min(top_m, cells.shape[1]), dim=1).values.mean(dim=1))
+    return torch.stack(columns, dim=1).cpu().numpy().astype(float)
 
 
 def main() -> None:
