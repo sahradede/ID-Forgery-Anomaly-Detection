@@ -230,3 +230,11 @@ Keep the demo fixed. This evaluates a selection procedure on familiar data.
 - Wording: the memory, the field statistics and the thresholds use genuine documents only, but the resolution and m are selected with labelled digital_1 and digital_2 forgeries. The method is therefore described as fitted on genuine documents, with its settings selected on seen forgeries, and not as using no forgeries at all.
 - Code check (after this rule was written): the whole path was run on four to ten cards of two templates at 96x144 pixels. m = 1 reproduced the current model exactly. The other numbers of that check are not results and changed nothing above.
 - Outcome (2026-12-27): m = 9 was selected (seen-attack mean AUROC 0.871 → 0.887; `docs/results.md`). The FantasyID field-aware and hybrid results are reported with k = 1, m = 9 at 384x576 from here on; the m = 1 results stay in `docs/results.md` next to them. The search on FantasyID is closed. The demo artifacts still use m = 1 until they are re-exported.
+
+## 2026-12-27: Demo cards for the presentation
+
+- Why: many FantasyID forgeries have broken letters and stained faces, so a viewer sees the forgery without the model and the demo shows little. The demo therefore gets its own cards: an identity card of an invented country ("Ardenya"), marked ORNEK / SPECIMEN. It imitates no real document.
+- Simulated: card, phone capture and edits are produced by `src/demo`. Portraits are the generated faces of the MIDV-2020 mock passports in SIDTD. 100 people are split by person into 50 reference, 20 threshold and 30 test cards. The model is field-aware PatchCore with the reported settings (384x576, k = 1, m = 9).
+- The edits were changed twice after looking at the scores. When the forger had the typeface of the card, the model caught none beyond the false alarms. The final edits retype the whole value sharply in a common similar typeface. The gallery then shows chosen cards: genuine cards that pass, text edits that are caught, and a replaced photo as it comes.
+- For both reasons nothing measured on these cards is a result, and no number from them enters `docs/results.md` or the thesis. The reported evidence stays SIDTD and FantasyID.
+- The FantasyID demo model is re-exported with m = 9 (`bash scripts/setup_demo.sh`).

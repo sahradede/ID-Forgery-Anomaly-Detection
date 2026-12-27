@@ -20,12 +20,13 @@ uv pip install -r requirements.txt
 ```
 
 ## Web demo
+Needs the SIDTD templates and FantasyID in `data/` (see `docs/data.md`).
 ```bash
-uv pip install fastapi uvicorn python-multipart
-python -m src.models.export_field_patchcore --doc-types esp_id   # writes results/artifacts/field_patchcore/esp_id.pt
-uvicorn app.main:app --reload
+bash scripts/setup_demo.sh   # once: builds the demo cards and fits their model
+bash scripts/run_demo.sh     # opens http://127.0.0.1:8000
 ```
-Open http://127.0.0.1:8000, choose the document type, upload a flat, cropped image of the document.
+The demo cards belong to an invented country and are simulated (`src/demo`). They show how the method
+behaves and are not used for any reported result.
 
 ## Field-aware PatchCore hyperparameter search
 

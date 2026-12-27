@@ -118,6 +118,8 @@ const FIELDS = {
   sex: ["Sex", "Cinsiyet"], gender: ["Sex", "Cinsiyet"], document_no: ["Document no", "Belge no"], nationality: ["Nationality", "Uyruğu"],
   expiry_date: ["Valid until", "Son geçerlilik"], identity_no: ["Identity no", "Kimlik no"],
 };
+const TYPES = { demo_ardenya: ["Demo card (Ardenya)", "Demo kartı (Ardenya)"], fantasyid_portugal: ["FantasyID, Portuguese design", "FantasyID, Portekiz tasarımı"],
+                fantasyid_turkiye: ["FantasyID, Turkish design", "FantasyID, Türkçe tasarım"], esp_id: ["SIDTD, Spanish design", "SIDTD, İspanya tasarımı"] };
 const $ = (id) => document.getElementById(id);
 let lang = (localStorage.getItem("lang") || navigator.language || "en").startsWith("tr") ? "tr" : "en";
 let items = [], current = null, result = null, answer = null, showOriginal = false, run = 0;
@@ -156,6 +158,7 @@ function render() {
     b.setAttribute("aria-pressed", current?.id === b.dataset.id);
     b.setAttribute("aria-label", `${t("example")} ${b.dataset.n}`);
   });
+  for (const o of $("doc-type").options) o.textContent = TYPES[o.value]?.[lang === "tr" ? 1 : 0] ?? o.value;
   $("lang").textContent = t("lang");
   $("doc").hidden = !current;
   $("check").disabled = !current;
@@ -225,7 +228,7 @@ $("file").onchange = () => {
 
 (async () => {
   const [types, list] = await Promise.all(["/api/doc-types", "/api/gallery"].map((u) => fetch(u).then((r) => r.json())));
-  $("doc-type").innerHTML = types.doc_types.map((d) => `<option>${d}</option>`).join("");
+  $("doc-type").innerHTML = types.doc_types.map((d) => `<option value="${d}">${d}</option>`).join("");
   items = list.items;
   buildGallery();
   render();
