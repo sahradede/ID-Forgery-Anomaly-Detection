@@ -614,3 +614,19 @@ Against TruFor on the equalized images (1,000 resamples):
 - The conclusions against TruFor do not change: it stays better on digital_1 and digital_3 than the field-aware model and slightly better on textdiffuser; the field-aware model is better on digital_2.
 - m = 9 is again the largest value tried. By the rule no further value is tried on FantasyID, so it is not claimed to be the best m.
 - digital_1 and digital_2 are development numbers. The unseen-attack results of the earlier three-fold search had been seen before this rule was written, so digital_3 and textdiffuser are not a fully untouched test here.
+
+## Constant fields on SIDTD (2026-12-30)
+
+A check of existing scores, made after the results were known: fields printed identically on every genuine card (nationality, country code, document type, issuing authority) have almost no spread, which made the demo models unstable (`docs/decisions.md`, 2026-12-27). No FantasyID template has a text field of this kind, so the FantasyID results are not affected. On SIDTD, 8 of the 10 document types have one or more (none in `est_id` and `rus_internalpassport`). The document score was recomputed from the saved field scores without them (`python -m src.evaluation.constant_fields`; bootstrap over linked source groups, 2,000 replicates).
+
+| Forgeries | n | All fields | Without constant fields | Difference [95% CI] |
+| --- | --- | --- | --- | --- |
+| Inpaint & Rewrite | 214 | 0.851 | 0.834 | -0.017 [-0.033, -0.004] |
+| Crop & Replace | 30 | 0.737 | 0.631 | -0.106 [-0.258, -0.005] |
+| All | 244 | 0.837 | 0.809 | -0.028 [-0.048, -0.011] |
+| All, altered field constant | 26 | 0.843 | 0.646 | -0.197 [-0.302, -0.093] |
+| All, altered field varies | 218 | 0.837 | 0.829 | -0.008 [-0.024, +0.005] |
+
+- Most of the drop comes from the 26 forgeries that alter a constant field: once the field is left out, the model cannot see them. For the other 218 the interval includes zero.
+- The reported SIDTD results stay as they are (all annotated fields, as defined before the test). The Crop & Replace result depends on whether constant fields are scored and rests on 30 images.
+- Leaving constant fields out is therefore not a general fix: it removes a source of false alarms and also hides edits of those fields. A minimum spread, or a direct comparison with the fixed text, is left for later work.
