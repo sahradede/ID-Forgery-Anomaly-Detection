@@ -251,3 +251,11 @@ Keep the demo fixed. This evaluates a selection procedure on familiar data.
 ## 2027-01-02: Report one pooled decision per system
 
 The per-attack tables do not say what a user sees when the attack is unknown. `src/evaluation/pooled_systems.py` pools all FantasyID images and applies each system's existing cross-fitted threshold. This is descriptive: it was defined after the per-attack results were known, and no model, threshold rule or setting was changed because of it. All four systems are reported, TruFor included.
+
+## 2027-01-02: Three-source decision (rule written before it is computed)
+
+- Question: the hybrid and TruFor are equal when all attacks are pooled, and they fail on different attacks. Does adding TruFor to the same maximum rule help?
+- Rule, fixed here: H3 = max(z_supervised, z_field, z_trufor). z_supervised and z_field stay as they are. z_trufor is the logit of the saved TruFor score (equalized images, clipped to [1e-6, 1 - 1e-6]), standardised with the mean and standard deviation of the genuine captures of the other evaluation folds. Threshold: cross-fitted, 5% BPCER target, as for the hybrid. No weights, no other rule is tried.
+- Report: all three seeds, pooled and per attack, next to the hybrid and TruFor alone, whatever the outcome. Paired card bootstrap, 1,000 samples.
+- Also reported: the pooled result split into attacks seen in the supervised training (digital_1, digital_2), the two text attacks without a training example (digital_3, textdiffuser) and facedancer (same tool as in digital_2), and how often the field suggested by the field-aware arm is an altered one among the forgeries the hybrid catches.
+- Status: exploratory. The per-attack results of each source were known when the rule was written, so this is not a test on untouched data.
