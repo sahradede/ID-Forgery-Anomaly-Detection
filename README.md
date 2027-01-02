@@ -1,6 +1,13 @@
 # ID Forgery Anomaly Detection
 
-Forgery detection on smartphone-captured identity documents using anomaly detection models trained only on genuine documents.
+Forgery detection on images of identity documents. The main system is a hybrid of two models:
+
+- **Field-aware PatchCore**, fitted on genuine documents only. Patch distances are read inside each field (name, date, portrait, ...) and standardised per field, and the field with the highest score is suggested for inspection.
+- **EfficientNet-B0**, trained on genuine documents and on two attack types.
+
+The document score is the larger of the two standardised scores, with a threshold set on genuine documents. Standard PatchCore, PaDiM and TruFor are the comparisons. The web demo uses the field-aware model alone.
+
+On FantasyID (five-fold, grouped by card) the hybrid reaches an AUROC of 0.895 and catches 67.1% of the attacks at 4.8% false alarms. This mixes attacks seen in training (97.0% caught) with text attacks that were not (34.8%). All results and limitations are in `docs/results.md`, design decisions with their dates in `docs/decisions.md`.
 
 ## Datasets
 - SIDTD: https://tc11.cvc.uab.es/datasets/SIDTD_1

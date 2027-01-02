@@ -260,3 +260,14 @@ The per-attack tables do not say what a user sees when the attack is unknown. `s
 - Also reported: the pooled result split into attacks seen in the supervised training (digital_1, digital_2), the two text attacks without a training example (digital_3, textdiffuser) and facedancer (same tool as in digital_2), and how often the field suggested by the field-aware arm is an altered one among the forgeries the hybrid catches.
 - Status: exploratory. The per-attack results of each source were known when the rule was written, so this is not a test on untouched data.
 - Added after the main result was seen, as an ablation: the same maximum without the field-aware arm and without the supervised arm, to show what each arm contributes.
+
+## 2027-01-02: Boxes or standardisation? (rule written before it is computed)
+
+- Question: field-aware PatchCore changes two things at once. It looks only inside the field boxes, and it standardises each field on genuine documents. The reported gain over standard PatchCore (textdiffuser 0.494 to 0.965) does not say which of the two brings it.
+- Design: a 2 x 2 comparison on the same patch-distance maps in the frozen setting (256 x 384, k = 1, m = 1): whole image or boxes, raw distance or standardised. The cell without boxes standardises each map position. `src/experiments/box_ablation_fantasyid.py`, run with `bash scripts/run_box_ablation.sh`.
+- Report: AUROC of the four scores on all five attacks and the paired card-bootstrap differences boxed - plain, position - plain, field - boxed, field - position, field - plain, whatever the outcome. `plain` and `field` must reproduce the saved scores. No setting is chosen from it.
+
+## 2027-01-02: Chance level of the field hit and a template shortcut
+
+- The field hit rate is now given next to the expected hit of a random choice among the template's fields (`src/evaluation/field_hit_chance.py`), because digital_1 and digital_2 alter several fields at once.
+- Found while checking an outside review: chinese2, netherland and singapore have no seen attack, so their 300 genuine captures enter the supervised training with the genuine label only. Their genuine captures get much lower logits than those of the other designs (median -14.2 against -9.5, seed 42), and so do the textdiffuser attacks on them (-14.1). The supervised network may have learned "this design is genuine", which would lower its recall on facedancer and textdiffuser. digital_3 is not affected, its designs have both classes. Reported as a limitation; the networks are not retrained.

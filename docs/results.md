@@ -703,3 +703,21 @@ AUROC / recall by attack (seed 42, same thresholds):
 | Nearest neighbour, 99 reference images | 20.6 |
 
 The search takes 97% of the 13.3 s at the median bank size. The script uses MPS or CUDA when available.
+
+## Chance level of the field hit rate (2027-01-02)
+
+A hit means that the field suggested by the field-aware model is one of the altered fields. An attack that alters many fields is easier to hit, so the rate is compared with picking one of the template's fields at random (`python -m src.evaluation.field_hit_chance`, saved predictions and annotations only).
+
+| Forgeries | n | Altered / template fields (mean) | Random choice | Hit, selected by inner validation | Hit, m = 9 | m = 9 minus random [95% CI] |
+| --- | --- | --- | --- | --- | --- | --- |
+| all | 2,351 | 3.7 / 7.6 | 52.2% | 80.5% | 84.4% | +32.2 [29.9, 34.5] points |
+| digital_1 | 633 | 4.6 / 7.7 | 65.2% | 92.7% | 96.5% | +31.3 [28.5, 33.8] points |
+| digital_2 | 633 | 4.2 / 7.7 | 58.1% | 91.0% | 93.4% | +35.2 [32.7, 37.7] points |
+| digital_3 | 786 | 3.0 / 7.7 | 43.0% | 70.5% | 76.0% | +33.0 [28.8, 36.7] points |
+| facedancer | 150 | 1.9 / 7.3 | 26.1% | 26.7% | 29.3% | +3.2 [-6.0, 12.0] points |
+| textdiffuser | 149 | 3.4 / 7.4 | 47.3% | 91.3% | 95.3% | +48.0 [43.9, 51.5] points |
+| caught by the hybrid | 1,577 | 4.1 / 7.5 | 58.7% | 89.5% | 92.3% | +33.6 [31.4, 36.0] points |
+| caught by the three-source decision | 2,158 | 3.8 / 7.7 | 53.9% | 84.0% | 88.0% | +34.0 [31.6, 36.3] points |
+
+- On every text attack the suggested field is right far more often than a random one. On facedancer it is not: there the suggestion carries no information.
+- TruFor also outputs a localisation map. Its maps were not saved, so the two are not compared on localisation.
