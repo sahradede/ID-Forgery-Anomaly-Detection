@@ -259,3 +259,4 @@ The per-attack tables do not say what a user sees when the attack is unknown. `s
 - Report: all three seeds, pooled and per attack, next to the hybrid and TruFor alone, whatever the outcome. Paired card bootstrap, 1,000 samples.
 - Also reported: the pooled result split into attacks seen in the supervised training (digital_1, digital_2), the two text attacks without a training example (digital_3, textdiffuser) and facedancer (same tool as in digital_2), and how often the field suggested by the field-aware arm is an altered one among the forgeries the hybrid catches.
 - Status: exploratory. The per-attack results of each source were known when the rule was written, so this is not a test on untouched data.
+- Added after the main result was seen, as an ablation: the same maximum without the field-aware arm and without the supervised arm, to show what each arm contributes.

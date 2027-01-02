@@ -657,3 +657,49 @@ Hybrid by capture device (seed 42):
 - Hybrid and TruFor do not differ overall (AUROC difference −0.009 to +0.016, recall −0.033 to +0.014). They fail on different attacks: the hybrid on digital_3, TruFor on digital_2.
 - digital_1 and digital_2 took part in the supervised training and in the choice of m and of the resolution, and the pooled numbers depend on the mix of attacks in the dataset. The per-attack tables remain the evidence on unseen attacks.
 - The iPhone 15 captures come from other templates and attacks than those of the other phones, so the device rows do not isolate the effect of the device.
+
+## Three-source decision: hybrid and TruFor together (2027-01-02)
+
+Rule written in `docs/decisions.md` before it was computed: the document score is the largest of the standardised supervised, field-aware and TruFor scores, with the same cross-fitted threshold as the hybrid. Saved scores only, 1,000 card bootstrap samples (`python -m src.evaluation.three_source`). The last two rows were added afterwards to show what each arm contributes.
+
+| System (seed 42) | AUROC [95% CI] | Caught / 2,351 | Recall | False alarms / 933 | BPCER | Precision | F1 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Hybrid | 0.895 [0.884, 0.906] | 1,577 | 0.671 | 45 | 0.048 | 0.972 | 0.794 |
+| TruFor | 0.892 [0.885, 0.898] | 1,598 | 0.680 | 47 | 0.050 | 0.971 | 0.800 |
+| Three-source | 0.972 [0.966, 0.978] | 2,158 | 0.918 | 44 | 0.047 | 0.980 | 0.948 |
+| Supervised + TruFor | 0.980 [0.975, 0.985] | 2,198 | 0.935 | 50 | 0.054 | 0.978 | 0.956 |
+| Field-aware + TruFor | 0.928 [0.919, 0.937] | 1,793 | 0.763 | 47 | 0.050 | 0.974 | 0.856 |
+
+Three-source with seeds 43 and 44: AUROC 0.972 and 0.971, caught 2,133 and 2,118, false alarms 48 and 48.
+
+AUROC / recall by attack (seed 42, same thresholds):
+
+| Attacks | Forged | Supervised | Field-aware | Hybrid | TruFor | Three-source |
+| --- | --- | --- | --- | --- | --- | --- |
+| seen (digital_1, digital_2) | 1,266 | 0.996 / 0.991 | 0.887 / 0.524 | 0.988 / 0.970 | 0.839 / 0.530 | 0.989 / 0.983 |
+| unseen text (digital_3, textdiffuser) | 935 | 0.552 / 0.062 | 0.826 / 0.410 | 0.800 / 0.348 | 0.997 / 0.985 | 0.991 / 0.956 |
+| digital_1 | 633 | 0.997 / 0.997 | 0.888 / 0.476 | 0.987 / 0.959 | 0.983 / 0.935 | 0.992 / 0.992 |
+| digital_2 | 633 | 0.995 / 0.986 | 0.887 / 0.572 | 0.989 / 0.981 | 0.695 / 0.125 | 0.985 / 0.975 |
+| digital_3 | 786 | 0.500 / 0.074 | 0.792 / 0.312 | 0.733 / 0.247 | 0.996 / 0.985 | 0.988 / 0.949 |
+| textdiffuserft_bfei | 149 | 0.509 / 0.000 | 0.988 / 0.926 | 0.985 / 0.879 | 0.999 / 0.987 | 0.999 / 0.993 |
+| facedancer | 150 | 0.891 / 0.307 | 0.482 / 0.060 | 0.775 / 0.160 | 0.639 / 0.040 | 0.779 / 0.127 |
+
+- Against the hybrid: AUROC +0.067 to +0.085, recall +0.229 to +0.265. Against TruFor: AUROC +0.073 to +0.087, recall +0.223 to +0.253 (95% intervals of the paired difference).
+- The gain comes from the supervised network and TruFor. Without the field-aware arm the result is slightly better (three-source minus supervised + TruFor: AUROC −0.012 to −0.004, recall −0.025 to −0.010). Next to TruFor the field-aware arm does not raise detection; it names the field to inspect.
+- The field suggested by the field-aware arm is an altered one in 92.3% of the forgeries caught by the hybrid and in 88.0% of those caught by the three-source decision.
+- FaceDancer stays the weak point of every combination.
+- Exploratory: the per-attack results of each source were known when the rule was written. The hybrid remains the main system.
+
+## Processing time for one image (2027-01-02)
+
+`python -m src.evaluation.latency` on two cores of an Intel Xeon at 2.30 GHz, without a GPU, PyTorch 2.16. Random weights and a random memory bank of the real size (33 to 99 reference images per FantasyID template and fold, median 57). Median of 10 runs for the networks and 3 for the search.
+
+| Step | Median (s) |
+| --- | --- |
+| EfficientNet-B0, 256×384 | 0.03 |
+| WideResNet-50-2 features, 384×576 | 0.37 |
+| Nearest neighbour, 33 reference images | 7.1 |
+| Nearest neighbour, 57 reference images | 12.9 |
+| Nearest neighbour, 99 reference images | 20.6 |
+
+The search takes 97% of the 13.3 s at the median bank size. The script uses MPS or CUDA when available.
