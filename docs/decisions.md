@@ -271,3 +271,9 @@ The per-attack tables do not say what a user sees when the attack is unknown. `s
 
 - The field hit rate is now given next to the expected hit of a random choice among the template's fields (`src/evaluation/field_hit_chance.py`), because digital_1 and digital_2 alter several fields at once.
 - Found while checking an outside review: chinese2, netherland and singapore have no seen attack, so their 300 genuine captures enter the supervised training with the genuine label only. Their genuine captures get much lower logits than those of the other designs (median -14.2 against -9.5, seed 42), and so do the textdiffuser attacks on them (-14.1). The supervised network may have learned "this design is genuine", which would lower its recall on facedancer and textdiffuser. digital_3 is not affected, its designs have both classes. Reported as a limitation; the networks are not retrained.
+
+## 2027-01-02: The three-source hybrid is the final system
+
+- The thesis now proposes the three-source hybrid (supervised, field-aware, TruFor) as the final system and reports the two-arm hybrid next to it. It has the highest pooled result among the systems that also name the field to inspect. Supervised + TruFor without the field-aware arm scores slightly higher (AUROC 0.980) and is reported in the same table.
+- This choice was made after the results were known. The rule itself was fixed before it was computed and has not been changed.
+- The box ablation registered above is not run for the thesis. The text says that the two components of the gain are not separated.

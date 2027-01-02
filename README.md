@@ -1,13 +1,14 @@
 # ID Forgery Anomaly Detection
 
-Forgery detection on images of identity documents. The main system is a hybrid of two models:
+Forgery detection on images of identity documents. The system is a hybrid of three sources:
 
 - **Field-aware PatchCore**, fitted on genuine documents only. Patch distances are read inside each field (name, date, portrait, ...) and standardised per field, and the field with the highest score is suggested for inspection.
 - **EfficientNet-B0**, trained on genuine documents and on two attack types.
+- **TruFor**, the published general-purpose forgery detector, as a third source.
 
-The document score is the larger of the two standardised scores, with a threshold set on genuine documents. Standard PatchCore, PaDiM and TruFor are the comparisons. The web demo uses the field-aware model alone.
+The document score is the largest of the three standardised scores, with a threshold set on genuine documents. Standard PatchCore, PaDiM, TruFor alone and the two-arm hybrid are the comparisons. The web demo uses the field-aware model alone.
 
-On FantasyID (five-fold, grouped by card) the hybrid reaches an AUROC of 0.895 and catches 67.1% of the attacks at 4.8% false alarms. This mixes attacks seen in training (97.0% caught) with text attacks that were not (34.8%). All results and limitations are in `docs/results.md`, design decisions with their dates in `docs/decisions.md`.
+On FantasyID (five-fold, grouped by card) the three-source hybrid reaches an AUROC of 0.972 and catches 91.8% of 2,351 attacks at 98.0% precision and 4.7% false alarms: 97.2% of the attacks that include text changes, 12.7% of the face-only swaps. The combination rule was written after the results of each source were known, so it still needs a test on new data. All results and limitations are in `docs/results.md`, design decisions with their dates in `docs/decisions.md`.
 
 ## Datasets
 - SIDTD: https://tc11.cvc.uab.es/datasets/SIDTD_1

@@ -688,7 +688,9 @@ AUROC / recall by attack (seed 42, same thresholds):
 - The gain comes from the supervised network and TruFor. Without the field-aware arm the result is slightly better (three-source minus supervised + TruFor: AUROC −0.012 to −0.004, recall −0.025 to −0.010). Next to TruFor the field-aware arm does not raise detection; it names the field to inspect.
 - The field suggested by the field-aware arm is an altered one in 92.3% of the forgeries caught by the hybrid and in 88.0% of those caught by the three-source decision.
 - FaceDancer stays the weak point of every combination.
-- Exploratory: the per-attack results of each source were known when the rule was written. The hybrid remains the main system.
+- Exploratory: the per-attack results of each source were known when the rule was written.
+- Turkish template (252 attacks, 75 genuine captures of 25 cards): 249 caught, 1 false alarm, AUROC 0.999.
+- By device (AUROC / recall / BPCER): Huawei 0.969 / 0.916 / 0.035, iPhone 15 Pro 0.988 / 0.984 / 0.085, iPhone 15 0.908 / 0.620 / 0.020, scanner 0.971 / 0.901 / 0.042.
 
 ## Processing time for one image (2027-01-02)
 
