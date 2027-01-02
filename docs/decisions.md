@@ -247,3 +247,7 @@ Keep the demo fixed. This evaluates a selection procedure on familiar data.
 - Check: saved field scores only, no new model run (`src/evaluation/constant_fields.py`; table in `docs/results.md`). A field counts as constant if its annotated text is the same on all genuine documents of the type.
 - Outcome: FantasyID has none, so the main results are unaffected. On SIDTD the AUROC over all forgeries is 0.809 without these fields against 0.837 with them.
 - Decision: the reported SIDTD numbers are not changed. The check was made after the results were known, and removing the fields also hides 26 forgeries that alter them. It is reported as a limitation.
+
+## 2027-01-02: Report one pooled decision per system
+
+The per-attack tables do not say what a user sees when the attack is unknown. `src/evaluation/pooled_systems.py` pools all FantasyID images and applies each system's existing cross-fitted threshold. This is descriptive: it was defined after the per-attack results were known, and no model, threshold rule or setting was changed because of it. All four systems are reported, TruFor included.

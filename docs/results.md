@@ -630,3 +630,30 @@ A check of existing scores, made after the results were known: fields printed id
 - Most of the drop comes from the 26 forgeries that alter a constant field: once the field is left out, the model cannot see them. For the other 218 the interval includes zero.
 - The reported SIDTD results stay as they are (all annotated fields, as defined before the test). The Crop & Replace result depends on whether constant fields are scored and rests on 30 images.
 - Leaving constant fields out is therefore not a general fix: it removes a source of false alarms and also hides edits of those fields. A minimum spread, or a direct comparison with the fixed text, is left for later work.
+
+## One decision for all attacks: pooled systems on FantasyID (2027-01-02)
+
+The tables above are split by attack type. In use the attack is not known, so here every image gets one decision: all 3,284 images (362 cards) are pooled and each system uses its cross-fitted threshold (5% BPCER target on the genuine captures of the other folds). Computed from saved scores after the per-attack results were known; no model was run and no setting was chosen from it (`python -m src.evaluation.pooled_systems`, 1,000 card bootstrap samples).
+
+| System (seed 42) | AUROC [95% CI] | Caught / 2,351 | Recall | False alarms / 933 | BPCER | Precision | F1 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Field-aware, m = 9 | 0.840 [0.824, 0.857] | 1,055 | 0.449 | 69 | 0.074 | 0.939 | 0.607 |
+| Supervised | 0.805 [0.797, 0.813] | 1,359 | 0.578 | 49 | 0.053 | 0.965 | 0.723 |
+| Hybrid, m = 9 | 0.895 [0.884, 0.906] | 1,577 | 0.671 | 45 | 0.048 | 0.972 | 0.794 |
+| TruFor | 0.892 [0.885, 0.898] | 1,598 | 0.680 | 47 | 0.050 | 0.971 | 0.800 |
+
+Hybrid with the other seeds: AUROC 0.894 and 0.892, caught 1,551 and 1,533, false alarms 46 and 52.
+
+Hybrid by capture device (seed 42):
+
+| Device | Genuine | Forged | AUROC | Recall | BPCER | TruFor AUROC |
+| --- | --- | --- | --- | --- | --- | --- |
+| Huawei phone | 311 | 783 | 0.887 | 0.642 | 0.045 | 0.865 |
+| iPhone 15 Pro | 211 | 684 | 0.890 | 0.706 | 0.081 | 0.961 |
+| iPhone 15 | 100 | 100 | 0.898 | 0.570 | 0.020 | 0.871 |
+| Scanner | 311 | 784 | 0.900 | 0.681 | 0.039 | 0.865 |
+
+- The hybrid is above both of its parts: AUROC +0.045 to +0.066 against the field-aware model and +0.079 to +0.103 against the supervised one (95% intervals of the paired difference).
+- Hybrid and TruFor do not differ overall (AUROC difference −0.009 to +0.016, recall −0.033 to +0.014). They fail on different attacks: the hybrid on digital_3, TruFor on digital_2.
+- digital_1 and digital_2 took part in the supervised training and in the choice of m and of the resolution, and the pooled numbers depend on the mix of attacks in the dataset. The per-attack tables remain the evidence on unseen attacks.
+- The iPhone 15 captures come from other templates and attacks than those of the other phones, so the device rows do not isolate the effect of the device.
